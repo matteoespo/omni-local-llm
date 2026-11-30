@@ -4,7 +4,7 @@ Omni-Local-LLM includes an evaluation and benchmarking harness to measure local 
 
 ## 1. Performance Benchmarking (`BenchmarkHarness`)
 
-Benchmark Time to First Token (TTFT), generation throughput (Tokens/sec), and latency across multiple models and backends:
+Benchmark Time to First Token (TTFT), generation throughput (Tokens/sec), and latency across multiple models and backends. For thinking models (qwen3, gpt-oss, DeepSeek-R1), reasoning tokens count as generated tokens, and TTFT is the time to the first one. The reasoning itself is available as `ChatResponse.reasoning` / `ChatChunk.reasoning`, apart from the answer:
 
 ```python
 from omnillm.harness import BenchmarkHarness

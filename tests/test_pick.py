@@ -18,6 +18,7 @@ from omnillm.harness.eval import EvalSuiteResult, EvalTestCase, EvalTestResult
 from omnillm.harness.pick import (
     PickCandidate,
     PickHarness,
+    _duration,
     choose,
     discover_candidates,
     format_plan,
@@ -160,6 +161,7 @@ class FakeOllamaServer:
     def chat(self, **kwargs: Any) -> Any:
         self.calls.append(kwargs)
         spec = self.models[kwargs["model"]]
+        self.clock.now += spec.pop("load_s", 0.0)  # the first request loads the model
         if spec.get("fail"):
             raise self.ResponseError(500, spec["fail"])
         if not kwargs["stream"]:
@@ -410,3 +412,46 @@ def test_cli_pick_errors(
     with pytest.raises(SystemExit) as exit_info:
         run_cli(monkeypatch, empty, "pick", "--suite", str(suite))
     assert exit_info.value.code == 1 and "No candidates" in capsys.readouterr().err
+
+
+def test_load_time_is_reported_and_kept_out_of_the_size_scaling(clock: Clock):
+    manager, _ = fake_manager(clock)
+    manager._get_backend("ollama")._client.models["big:7b"]["load_s"] = 40.0  # type: ignore[attr-defined]
+    manager._get_backend("ollama")._client.models["small:1b"]["load_s"] = 2.0  # type: ignore[attr-defined]
+    progress: list[str] = []
+    harness = PickHarness(manager, hardware=HW, analyze=fake_fit)
+    report = harness.run(
+        harness.plan(["ollama/big:7b", "ollama/small:1b"]), SUITE, bench_runs=1, progress=progress.append
+    )
+
+    big, small = report.candidates
+    assert (big.load_s, small.load_s) == (40.0, 2.0)
+    assert ", 40 s loading; about " in progress[1]  # a slow (cold) load is called out
+    assert "loading" not in progress[3]  # a quick one isn't
+    # Time left after big = its measuring time scaled to small's size, plus big's load time.
+    measuring = big.elapsed_s - big.load_s
+    expected = measuring * small.memory_gb / big.memory_gb + 40.0  # type: ignore[operator]
+    assert progress[1].endswith(f"about {_duration(expected)} left")
+    assert report.to_dict()["candidates"][0]["load_s"] == 40.0
+
+
+def test_vram_held_by_loaded_ollama_models_counts_as_free(clock: Clock, monkeypatch: pytest.MonkeyPatch):
+    from dataclasses import replace
+
+    from omnillm.harness import pick as pick_module
+
+    manager, server = fake_manager(clock)
+    server.ps = lambda: {"models": [{"model": "old:7b", "size_vram": 2 * 1024**3}]}  # type: ignore[attr-defined]
+    busy = replace(HW, free_vram_gb=1.0)  # an earlier run's model still holds 2 GB
+    monkeypatch.setattr(pick_module, "detect_hardware", lambda: replace(busy))
+
+    harness = PickHarness(manager, analyze=fake_fit)
+    [small] = harness.plan(["ollama/small:1b"])
+    assert harness.reclaimed_vram_gb == pytest.approx(2.0)
+    assert harness.hardware is not None and harness.hardware.free_vram_gb == pytest.approx(3.0)
+    assert small.placement == "GPU"  # not planned around a model Ollama would unload anyway
+
+    remote = LocalLLMManager({"ollama": OllamaAdapter(client=server, host="http://gpu-box:11434")})
+    harness = PickHarness(remote, analyze=fake_fit)
+    harness.plan(["ollama/small:1b"])
+    assert harness.reclaimed_vram_gb == 0.0  # another machine's VRAM says nothing about this one

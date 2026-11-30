@@ -665,3 +665,11 @@ def test_ollama_alias_runtime_options_reach_the_server():
 
     assert client.chat_kwargs is not None
     assert client.chat_kwargs["options"] == {"num_ctx": 8192, "num_gpu": 16}
+
+
+def test_ollama_thinking_is_kept_apart_from_the_answer():
+    message = {"message": {"content": "42", "thinking": "6*7"}, "done": True}
+    response = OllamaAdapter._response(message)
+    assert (response.content, response.reasoning) == ("42", "6*7")
+    chunk = OllamaAdapter._chunk({"message": {"content": "", "thinking": "hmm"}})
+    assert (chunk.content, chunk.reasoning) == ("", "hmm")

@@ -30,7 +30,7 @@ Measuring never downloads anything: every request is sent with `local_files_only
 2. **Fit.** Each candidate goes through [`fit`](fit.md) at `--context` (default 4,096). Models that don't fit are skipped. The rest run with the GPU layer count `fit` computed: Ollama `num_gpu`, llama.cpp `n_gpu_layers`. For an installed Ollama model, the installed quant is the one analysed; for a llama.cpp alias, it's the alias's `filename`. Models served by another server (OpenAI-compatible backends) can't be judged by this machine's memory, so they aren't filtered and their memory shows as `?`.
 3. **Load check.** One short request per candidate, which also warms the model up. A candidate that fails here (not downloaded, out of memory, server down) is listed under "Not measured" with the reason, and the run continues.
 4. **Suite.** Your [JSONL suite](harness.md#jsonl-suites) runs at temperature 0 with a fixed seed. Alias presets (such as `top_p` or `max_tokens`) still apply, and per-case `options` override everything. An alias's fallbacks are never used, so a fallback never stands in for the model being measured.
-5. **Benchmark.** `--bench-runs` (default 3) streamed generations of `--bench-tokens` (default 128). TTFT and decode tokens/sec are medians.
+5. **Benchmark.** `--bench-runs` (default 3) streamed generations of `--bench-tokens` (default 128). TTFT and decode tokens/sec are medians. A thinking model's reasoning tokens (Ollama `thinking`, OpenAI-compatible `reasoning_content`) count as generated tokens.
 6. **Rank.** Candidates no other candidate beats on all three of passes, speed and memory form the Pareto front. Dominated ones are marked `(dominated)`. Then one model is recommended according to `--prefer`.
 
 ## Choosing: `--prefer`, the tie margin and `--min-pass`
@@ -57,7 +57,7 @@ omnillm pick --suite tasks.jsonl --suggest --pull --disk-budget 20GB      # down
 `--suggest` adds popular models (Ollama library tags, from [`omnillm/core/catalog.py`](../omnillm/core/catalog.py), the same list as `omnillm fit`'s compatibility matrix) that aren't installed and that would run well here:
 
 - `fit` says they fit at `--context`, sized from the file the default tag downloads
-- on a machine with a GPU, models that would run only from system RAM are left out (too slow to be worth the download)
+- on a machine with a GPU, models that would run at close to CPU speed are left out: those that would run from system RAM only, and dense models with less than half their layers on the GPU (MoE models stay in, since only a few experts run per token)
 - on a machine without one, models above 8.5B active parameters are left out (MoE models with few active parameters stay in)
 
 On its own, `--suggest` is a **preview**: it lists the suggestions with their download sizes and the free disk space, and suggests a `--disk-budget`. Nothing is downloaded and nothing is measured.
@@ -102,7 +102,7 @@ omnillm chat --model best
 | `--keep` | | With `--pull`: keep downloads that don't win |
 | `-y`, `--yes` | | With `--pull`: don't ask before downloading |
 
-Each candidate takes roughly its suite time plus a few seconds of benchmark. Progress and an estimate of the time left (scaled by model size) go to stderr. Use `--dry-run` first to see what would run, and `--max-candidates` to cap it.
+Each candidate takes roughly its suite time plus a few seconds of benchmark. Progress and an estimate of the time left go to stderr. The first model can take much longer to load from a cold disk cache; slow loads are shown separately and don't skew the estimate. Use `--dry-run` first to see what would run, and `--max-candidates` to cap it.
 
 ## From Python
 
@@ -124,7 +124,7 @@ print(report.recommended.ref if report.recommended else report.reason)
 ## Limits
 
 - **Memory is `fit`'s estimate, not a measurement.** It's exact for GGUF files whose sizes are known and estimated (`~`) otherwise.
-- **GPU layer counts come from the free VRAM when `pick` starts.** Close other GPU apps first. Ollama keeps recently used models loaded for a few minutes and normally unloads them when a new model needs the room.
+- **GPU layer counts come from the free VRAM when `pick` starts.** Close other GPU apps first. VRAM held by models a local Ollama has loaded counts as free, because Ollama unloads idle models when the next one needs the room (`pick` says when it does this). Between candidates, Ollama swaps models the same way.
 - **Pass/fail only.** Open-ended tasks (summaries, rewriting) need a check you can express as a regex, JSON Schema, JSON values or a tool call. An LLM judge is planned after v1.
 - **Suggestions come from a short curated list** of Ollama models, not all of Hugging Face, and only Ollama backends can download them. To try any other model, pull it yourself (or point an alias at it) and run `pick` again.
 

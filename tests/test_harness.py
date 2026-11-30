@@ -335,3 +335,29 @@ def test_per_case_options_override_the_checks_request_options():
 
     assert result.results[0].passed, result.results[0].error  # no "multiple values for keyword argument"
     assert backend.requests[0].json_mode is False
+
+
+def test_benchmark_counts_a_thinking_models_reasoning_tokens(monkeypatch: pytest.MonkeyPatch):
+    """qwen3 / gpt-oss stream reasoning apart from the answer; counting only content made them read as 0 tok/s."""
+    from omnillm.harness import benchmark as benchmark_module
+
+    now = [0.0]
+    monkeypatch.setattr(benchmark_module.time, "perf_counter", lambda: now[0])
+
+    class Thinking(RecordingBackend):
+        def chat(self, request):
+            def stream():
+                for _ in range(20):
+                    now[0] += 0.05
+                    yield ChatChunk(reasoning="hmm ")
+                now[0] += 0.05
+                yield ChatChunk(content="42", finish_reason="stop")
+
+            return stream()
+
+    suite = BenchmarkHarness(LocalLLMManager({"fake": Thinking()})).run(
+        [BenchmarkTarget("fake", "qwen3")], runs=1, warmup=False
+    )
+    run = suite.results[0].runs[0]
+    assert run.ttft_ms == pytest.approx(50.0)  # the first reasoning token, not the answer 1 s later
+    assert run.completion_tokens == 21 and run.tokens_per_second == pytest.approx(20.0)

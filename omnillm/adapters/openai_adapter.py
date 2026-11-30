@@ -229,6 +229,7 @@ class OpenAICompatibleAdapter(LLMBackend):
         tool_calls = tuple(to_openai_tool_call(call) for call in message.get("tool_calls") or [])
         return ChatResponse(
             content=message.get("content") or "",
+            reasoning=message.get("reasoning_content") or message.get("reasoning") or "",
             tool_calls=tool_calls,
             finish_reason="tool_calls" if tool_calls else _finish_reason(choice.get("finish_reason")),
             usage=_usage(data.get("usage")),
@@ -249,6 +250,7 @@ class OpenAICompatibleAdapter(LLMBackend):
         finish_reason = choice.get("finish_reason")
         return ChatChunk(
             content=delta.get("content") or "",
+            reasoning=delta.get("reasoning_content") or delta.get("reasoning") or "",
             # Streaming tool-call deltas are partial (index + fragments) and are passed through as-is.
             tool_calls=tuple(dict(call) for call in delta.get("tool_calls") or []),
             finish_reason=_finish_reason(finish_reason) if finish_reason is not None else None,

@@ -537,6 +537,12 @@ def _handle_pick(args: argparse.Namespace, manager: LocalLLMManager) -> None:
     candidates = harness.plan(_pick_refs(args, manager), context_length=args.context, kv_cache_type=args.kv_cache)
     hardware = harness.hardware
     assert hardware is not None  # set by plan()
+    if harness.reclaimed_vram_gb >= 0.1:
+        print(
+            f"ℹ️  Counting {harness.reclaimed_vram_gb:.1f} GB of VRAM held by models Ollama has loaded as free: "
+            "Ollama unloads them when the next model needs the room.",
+            file=sys.stderr,
+        )
 
     backend: str | None = None
     if args.suggest:

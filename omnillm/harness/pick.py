@@ -20,6 +20,7 @@ from omnillm.core.errors import BackendUnavailableError, ModelNotDownloadedError
 from omnillm.core.fit import analyze_model_fit
 from omnillm.core.hardware import FitRecommendation, HardwareProfile, QuantFitResult, QuantFitStatus, detect_hardware
 from omnillm.core.manager import LocalLLMManager
+from omnillm.core.model_info import GIB
 from omnillm.core.types import ModelTarget
 from omnillm.harness.benchmark import BenchmarkHarness, BenchmarkResult, BenchmarkTarget
 from omnillm.harness.eval import EvalHarness, EvalSuiteResult, EvalTestCase
@@ -59,6 +60,7 @@ class PickCandidate:
     bench: BenchmarkResult | None = None
     pareto: bool = False
     elapsed_s: float = 0.0
+    load_s: float = 0.0  # the load check: mostly reading the model into memory
     local: bool = True  # runs on this machine (Ollama, llama.cpp), so fit and runtime options apply
     installed: bool = True  # False for a suggested model that isn't downloaded yet
     download_gb: float | None = None  # approximate download size, set for suggested models
@@ -150,6 +152,7 @@ class PickCandidate:
             "tokens_per_second": round(self.tokens_per_second, 2),
             "pareto": self.pareto,
             "elapsed_s": round(self.elapsed_s, 1),
+            "load_s": round(self.load_s, 1),
             "suggested": self.suggested,
             "download_gb": self.download_gb,
             "downloaded": self.downloaded,
@@ -362,11 +365,16 @@ class PickReport:
         else:
             lines.append("No candidate finished the suite.")
 
-        not_measured = [c for c in self.candidates if c.status in ("skipped", "failed")]
+        over_budget = [c for c in self.candidates if c.status == "skipped" and c.suggested and not c.downloaded]
+        not_measured = [c for c in self.candidates if c.status in ("skipped", "failed") and c not in over_budget]
         if not_measured:
             lines.append("")
             lines.append("Not measured:")
             lines.extend(f"  {c.ref}: {c.reason}" + (" (removed)" if c.removed else "") for c in not_measured)
+        if over_budget:
+            sizes = ", ".join(f"{c.target.model} (~{c.download_gb or 0:.1f} GB)" for c in over_budget)
+            lines.append("")
+            lines.append(f"Suggested, but not downloaded (over --disk-budget or --max-candidates): {sizes}")
 
         lines.append("")
         if self.recommended is not None:
@@ -400,6 +408,16 @@ def format_plan(candidates: Sequence[PickCandidate], hardware: HardwareProfile, 
     for row in [headers, *rows]:
         lines.append(" ".join(v.rjust(widths[i]) if i == 3 else v.ljust(widths[i]) for i, v in enumerate(row)).rstrip())
     return "\n".join(lines)
+
+
+_LOOPBACK = {"127.0.0.1", "localhost", "::1", "0.0.0.0"}
+
+
+def is_local_host(host: str) -> bool:
+    """Whether a server address (with or without a scheme) points at this machine."""
+    from urllib.parse import urlparse
+
+    return urlparse(host if "://" in host else f"http://{host}").hostname in _LOOPBACK
 
 
 def _ollama_key(model: str) -> str:
@@ -490,6 +508,8 @@ class PickHarness:
         self.manager = manager or LocalLLMManager()
         self.hardware = hardware
         self._analyze = analyze  # None: omnillm.core.fit.analyze_model_fit
+        #: VRAM held by loaded Ollama models that the auto-detected profile counts as free.
+        self.reclaimed_vram_gb = 0.0
 
     def plan(
         self,
@@ -501,7 +521,7 @@ class PickHarness:
     ) -> list[PickCandidate]:
         """Resolves each reference and keeps the ones `fit` says run here; the rest are marked skipped."""
         if self.hardware is None:
-            self.hardware = detect_hardware()
+            self.hardware = self._detect_hardware()
         candidates: list[PickCandidate] = []
         for ref in dict.fromkeys(refs):
             candidate = PickCandidate(ref=ref, target=self.manager.resolve(ref))
@@ -536,6 +556,29 @@ class PickHarness:
             limit_candidates(candidates, max_candidates)
         return candidates
 
+    def _detect_hardware(self) -> HardwareProfile:
+        """This machine, counting VRAM held by models a local Ollama has loaded as free (see `reclaimed_vram_gb`).
+
+        Otherwise a model left loaded by an earlier run would make every candidate look like it needs CPU offload,
+        and pick would measure them that way, although Ollama unloads idle models when a new one needs the room.
+        """
+        from omnillm.adapters.ollama_adapter import OllamaAdapter
+
+        hardware = detect_hardware()
+        held = 0
+        for name in self.manager.backend_names:
+            try:
+                adapter = self.manager._get_backend(name)
+            except (BackendUnavailableError, ImportError):
+                continue
+            if isinstance(adapter, OllamaAdapter) and is_local_host(adapter.host):
+                held += adapter.loaded_vram_bytes()
+        if held and hardware.has_cuda:
+            free = min(hardware.total_vram_gb, hardware.free_vram_gb + held / GIB)
+            self.reclaimed_vram_gb = free - hardware.free_vram_gb
+            hardware.free_vram_gb = free
+        return hardware
+
     def _runs_locally(self, backend: str) -> bool:
         """Whether `fit`'s analysis of this machine applies: Ollama and llama.cpp backends, not other servers."""
         from omnillm.adapters.llamacpp_adapter import LlamaCPPAdapter
@@ -568,7 +611,7 @@ class PickHarness:
         if prefer not in PREFER_CHOICES:
             raise ValueError(f"prefer must be one of {PREFER_CHOICES}, not {prefer!r}.")
         if self.hardware is None:
-            self.hardware = detect_hardware()
+            self.hardware = self._detect_hardware()
         say = progress or (lambda _message: None)
         runnable = [c for c in candidates if c.status == "pending"]
         for index, candidate in enumerate(runnable, start=1):
@@ -579,7 +622,8 @@ class PickHarness:
                 result = f"{candidate.passed}/{candidate.total} passed, {candidate.tokens_per_second:.1f} tok/s"
             else:
                 result = f"failed: {candidate.reason}"
-            say(f"      {result} in {_duration(candidate.elapsed_s)}{self._eta(runnable, index)}")
+            loading = f", {_duration(candidate.load_s)} loading" if candidate.load_s >= 5 else ""
+            say(f"      {result} in {_duration(candidate.elapsed_s)}{loading}{self._eta(runnable, index)}")
 
         margin = tie_margin(len(test_cases))
         measured = [c for c in candidates if c.status == "ok"]
@@ -600,19 +644,23 @@ class PickHarness:
 
     @staticmethod
     def _eta(runnable: Sequence[PickCandidate], done: int) -> str:
-        """Time left, scaling the time spent so far by model size (bigger models run slower)."""
+        """Time left: measuring time scaled by model size (bigger models run slower), plus the average load.
+
+        Loading is kept apart because it doesn't scale with size the same way: the first model often loads
+        from a cold disk cache and takes far longer than the rest.
+        """
         remaining = runnable[done:]
         if not remaining:
             return ""
         finished = runnable[:done]
-        spent = sum(c.elapsed_s for c in finished)
-        sized = all(c.memory_gb for c in runnable)
-        if sized:
-            per_gb = spent / sum(c.memory_gb or 0 for c in finished)
+        loading = sum(c.load_s for c in finished) / len(finished)
+        measuring = sum(max(c.elapsed_s - c.load_s, 0.0) for c in finished)
+        if all(c.memory_gb for c in runnable):
+            per_gb = measuring / sum(c.memory_gb or 0 for c in finished)
             left = per_gb * sum(c.memory_gb or 0 for c in remaining)
         else:
-            left = spent / len(finished) * len(remaining)
-        return f"; about {_duration(left)} left"
+            left = measuring / len(finished) * len(remaining)
+        return f"; about {_duration(left + loading * len(remaining))} left"
 
     def _measure(
         self,
@@ -643,6 +691,7 @@ class PickHarness:
                 messages=[{"role": "user", "content": "Reply with OK."}],
                 **{**options, "max_tokens": 8},
             )
+            candidate.load_s = time.perf_counter() - start
             candidate.eval = EvalHarness(self.manager).run_suite(target.backend, target.model, test_cases, **options)
             bench_options = {key: value for key, value in options.items() if key != "max_tokens"}
             suite = BenchmarkHarness(self.manager).run(

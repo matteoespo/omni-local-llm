@@ -303,6 +303,7 @@ def test_cli_suggest_pull_downloads_measures_and_cleans_up(
     assert server.pulled == ["bulky:8b"]
     assert "Will download (~5.0 GB, 500 GB free):" in err and "⬇️  [1/1] bulky:8b" in err
     assert "Recommended (quality): ollama/small:1b." in out  # small and bulky both pass 2/3; small is faster
+    assert "Suggested, but not downloaded (over --disk-budget or --max-candidates): fresh:3b (~2.0 GB)" in out
     assert "🧹 Removed 1 downloaded model(s) that didn't win (~5.0 GB): bulky:8b" in err
     assert server.deleted == ["bulky:8b"] and "small:1b" in server.models
 
@@ -369,3 +370,13 @@ def test_cli_refuses_when_the_disk_is_too_full(
         run_cli(monkeypatch, manager, *argv)
     assert exit_info.value.code == 1 and "Not enough disk space" in capsys.readouterr().err
     assert server.pulled == []
+
+
+def test_dense_models_mostly_on_the_cpu_are_not_suggested_but_moe_models_are(clock: Clock):
+    _, manager = server_and_manager(clock, {})
+    dense = CatalogModel("dense:14b", 14.0, "dense, few layers fit 4 GB of VRAM", 9.0)
+    moe = CatalogModel("moe:16b-a3b", 16.0, "MoE, same placement, but only 3B active", 9.5, active_b=3.0)
+    suggestions = {c.target.model: c for c in suggest_candidates(manager, HW, catalog=(*TEST_CATALOG, dense, moe))}
+    assert "dense:14b" not in suggestions
+    assert "moe:16b-a3b" in suggestions and suggestions["moe:16b-a3b"].quant.status == QuantFitStatus.PARTIAL  # type: ignore[union-attr]
+    assert "bulky:8b" in suggestions  # dense, but more than half its layers are on the GPU

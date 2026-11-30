@@ -15,14 +15,13 @@ import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
 
 from omnillm.core.catalog import MODEL_CATALOG, CatalogModel, catalog_model_info
 from omnillm.core.errors import InvalidRequestError, OmniLLMError
 from omnillm.core.fit import analyze_model_fit
-from omnillm.core.hardware import HardwareProfile, QuantFitStatus, recommend_model_fit
+from omnillm.core.hardware import HardwareProfile, QuantFitResult, QuantFitStatus, recommend_model_fit
 from omnillm.core.manager import LocalLLMManager
-from omnillm.core.model_info import GIB
+from omnillm.core.model_info import GIB, ModelArchitecture
 from omnillm.harness.pick import (
     DEFAULT_CONTEXT,
     Analyze,
@@ -31,14 +30,16 @@ from omnillm.harness.pick import (
     _failure_reason,
     _ollama_key,
     _quant_in_use,
+    is_local_host,
 )
 
 #: On a machine without a GPU, larger models (by active parameters) are too slow to be worth a download.
 CPU_MAX_ACTIVE_B = 8.5
+#: On a machine with a GPU, a dense model with less than this share of its layers on the GPU runs at close to
+#: CPU speed (MoE models don't: only a few experts run per token).
+MIN_DENSE_GPU_SHARE = 0.5
 #: Disk space to leave free after all downloads.
 MIN_FREE_DISK_GB = 2.0
-
-_LOOPBACK = {"127.0.0.1", "localhost", "::1", "0.0.0.0"}
 
 
 def ollama_backend(manager: LocalLLMManager) -> str | None:
@@ -67,8 +68,9 @@ def suggest_candidates(
 ) -> list[PickCandidate]:
     """Catalog models that would run here at a useful speed and aren't installed (or already candidates).
 
-    Excluded: models that don't fit, models that would only run from system RAM on a machine with a GPU, and,
-    on machines without one, models above `CPU_MAX_ACTIVE_B` active parameters. Largest first.
+    Excluded: models that don't fit; on a machine with a GPU, models that would run from system RAM only and
+    dense models with less than `MIN_DENSE_GPU_SHARE` of their layers on the GPU; on machines without one,
+    models above `CPU_MAX_ACTIVE_B` active parameters. Largest first.
     """
     backend = backend or ollama_backend(manager)
     if backend is None:
@@ -89,7 +91,7 @@ def suggest_candidates(
         )
         quant = next(r for r in fit.results if r.installed)  # the file the default tag downloads
         quant.installed, quant.size_exact = False, False
-        if not quant.fits or (accelerated and quant.status == QuantFitStatus.CPU_RAM):
+        if not quant.fits or (accelerated and _mostly_on_cpu(quant, fit.architecture)):
             continue
         ref = f"{backend}/{model.name}"
         suggestions.append(
@@ -104,6 +106,15 @@ def suggest_candidates(
         )
     suggestions.sort(key=lambda c: c.fit.param_count_b if c.fit else 0.0, reverse=True)
     return suggestions
+
+
+def _mostly_on_cpu(quant: QuantFitResult, architecture: ModelArchitecture | None) -> bool:
+    """Runs at close to CPU speed: from system RAM only, or dense with too few layers on the GPU."""
+    if quant.status == QuantFitStatus.CPU_RAM:
+        return True
+    if quant.status != QuantFitStatus.PARTIAL or architecture is None or architecture.is_moe:
+        return False
+    return (quant.n_gpu_layers or 0) / max(architecture.n_layers, 1) < MIN_DENSE_GPU_SHARE
 
 
 def select_downloads(candidates: Sequence[PickCandidate], budget_gb: float) -> float:
@@ -136,9 +147,7 @@ def ollama_models_dir() -> Path | None:
 def free_disk_gb(manager: LocalLLMManager, backend: str) -> float | None:
     """Free space where the Ollama server stores models, if it runs on this machine and the folder is found."""
     adapter: Any = manager._get_backend(backend)
-    host = str(getattr(adapter, "host", ""))
-    hostname = urlparse(host if "://" in host else f"http://{host}").hostname
-    if hostname not in _LOOPBACK:
+    if not is_local_host(str(getattr(adapter, "host", ""))):
         return None
     folder = ollama_models_dir()
     return shutil.disk_usage(folder).free / 1e9 if folder else None

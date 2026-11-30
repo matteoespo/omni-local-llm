@@ -114,6 +114,9 @@ class ChatResponse:
     finish_reason: FinishReason = "stop"
     usage: Usage | None = None
     parsed: Any | None = None
+    #: A thinking model's reasoning, when the backend sends it apart from the answer (Ollama `thinking`,
+    #: OpenAI-compatible `reasoning_content`). Not part of `content`.
+    reasoning: str = ""
 
     def parse_as(self, model: type[T]) -> T:
         """Parses the response content into a Pydantic model or callable schema."""
@@ -136,6 +139,7 @@ class ChatChunk:
     tool_calls: Sequence[ToolCall] = field(default_factory=tuple)
     finish_reason: FinishReason | None = None
     usage: Usage | None = None
+    reasoning: str = ""  # see ChatResponse.reasoning
 
 
 @dataclass(frozen=True, slots=True)

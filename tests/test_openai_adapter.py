@@ -316,3 +316,13 @@ async def test_round_trip_against_omnillm_server():
     assert chunks[-2].finish_reason == "tool_calls"
     assert chunks[-1].usage == Usage(2, 2)
     assert any(c.tool_calls and c.tool_calls[0]["id"] == "call_9" for c in chunks)
+
+
+def test_reasoning_content_is_kept_apart_from_the_answer():
+    adapter = OpenAICompatibleAdapter("http://x")
+    response = adapter._response(
+        {"choices": [{"message": {"content": "42", "reasoning_content": "6*7"}, "finish_reason": "stop"}]}
+    )
+    assert (response.content, response.reasoning) == ("42", "6*7")
+    chunk = adapter._chunk(json.dumps({"choices": [{"delta": {"reasoning": "thinking..."}}]}))
+    assert chunk is not None and (chunk.content, chunk.reasoning) == ("", "thinking...")

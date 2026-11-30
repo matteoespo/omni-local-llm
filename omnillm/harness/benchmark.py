@@ -143,8 +143,9 @@ class BenchmarkSuite:
 class _RunRecorder:
     """Times one streamed generation and counts tokens.
 
-    Token counts come from the backend's reported usage when available (exact); otherwise each content
-    chunk is counted as one token, which matches how Ollama and llama.cpp stream.
+    Token counts come from the backend's reported usage when available (exact); otherwise each content or
+    reasoning chunk is counted as one token, which matches how Ollama and llama.cpp stream. TTFT is the time to
+    the first generated token, reasoning included.
     """
 
     def __init__(self, prompt: str):
@@ -156,7 +157,8 @@ class _RunRecorder:
         self._completion_tokens: int | None = None
 
     def observe(self, chunk: object) -> None:
-        if getattr(chunk, "content", ""):
+        # A thinking model's reasoning tokens are generated tokens too: count them, or its speed reads as 0.
+        if getattr(chunk, "content", "") or getattr(chunk, "reasoning", ""):
             if self._first_token is None:
                 self._first_token = time.perf_counter()
             self._content_chunks += 1

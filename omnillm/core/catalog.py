@@ -23,7 +23,7 @@ class CatalogModel:
 
 MODEL_CATALOG: tuple[CatalogModel, ...] = (
     CatalogModel("smollm:135m", 0.135, "Ultra-fast lightweight model for embedded & testing", 0.09, suggest=False),
-    CatalogModel("llama3.2:1b", 1.0, "High-efficiency edge & mobile model", 1.3),
+    CatalogModel("llama3.2:1b", 1.0, "High-efficiency edge & mobile model", 1.3, quant="Q8_0"),
     CatalogModel("llama3.2:3b", 3.2, "Strong quality-to-size ratio for laptops", 2.0),
     CatalogModel("qwen3:4b", 4.0, "Small reasoning model with tool calling", 2.5),
     CatalogModel("qwen3:8b", 8.2, "General-purpose workhorse with thinking mode", 5.2),
