@@ -436,9 +436,85 @@ def _share(text: str) -> float:
     return value
 
 
+def _disk_size(text: str) -> float:
+    """argparse type for a size like 20GB (in GB)."""
+    from omnillm.harness.pick_suggest import parse_size_gb
+
+    try:
+        return parse_size_gb(text)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(str(error)) from None
+
+
+def _confirm(question: str, assume_yes: bool) -> bool:
+    if assume_yes:
+        return True
+    if not sys.stdin.isatty():
+        print("❌ Downloads need confirmation: add --yes to run without a terminal.", file=sys.stderr)
+        sys.exit(2)
+    return input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
+
+
+def _pick_refs(args: argparse.Namespace, manager: LocalLLMManager) -> list[str]:
+    from omnillm.harness.pick import discover_candidates
+
+    refs = [ref.strip() for ref in args.models.split(",") if ref.strip()] if args.models else []
+    refs = refs or discover_candidates(manager)
+    if not refs and not args.suggest:
+        print(
+            "❌ No candidates: no aliases in your config and no installed Ollama models "
+            "(is `ollama serve` running?). Pass --models to list them, or --suggest to see models worth downloading.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    return refs
+
+
+def _print_pick_plan(
+    args: argparse.Namespace,
+    candidates: list[Any],
+    hardware: Any,
+    cases: int,
+    download_gb: float,
+    free_gb: float | None,
+) -> None:
+    from omnillm.harness.pick import format_plan
+    from omnillm.harness.pick_suggest import pending_downloads
+
+    runnable = [c for c in candidates if c.status == "pending"]
+    downloads = pending_downloads(candidates)
+    if args.json:
+        downloads_info = {"count": len(downloads), "total_gb": round(download_gb, 2), "free_gb": free_gb}
+        payload = {"context_length": args.context, "candidates": [c.to_dict() for c in candidates]}
+        print(json.dumps({**payload, "downloads": downloads_info}, indent=2))
+        return
+    print("\n" + format_plan(candidates, hardware, args.context) + "\n")
+    installed = len(runnable) - len(downloads)
+    if installed:
+        print(f"Would measure {installed} installed candidate(s) on {cases} case(s).")
+    if downloads:
+        free = f" ({free_gb:.0f} GB free)" if free_gb is not None else ""
+        print(f"Suggested downloads: {len(downloads)} model(s), ~{download_gb:.1f} GB{free}.")
+        if not args.pull:
+            budget = f"{max(1, round(download_gb + 0.5))}GB"
+            print(f"Download and measure them with: --pull --disk-budget {budget}")
+    elif args.suggest and not any(c.suggested for c in candidates):
+        print("Nothing to suggest: every catalog model that runs well here is installed already, or none fits.")
+
+
 def _handle_pick(args: argparse.Namespace, manager: LocalLLMManager) -> None:
     from omnillm.core.errors import OmniLLMError
-    from omnillm.harness.pick import PickHarness, discover_candidates, format_plan, pick_alias_table, save_pick_alias
+    from omnillm.harness.pick import PickHarness, limit_candidates, pick_alias_table, save_pick_alias
+    from omnillm.harness.pick_suggest import (
+        MIN_FREE_DISK_GB,
+        download_candidates,
+        free_disk_gb,
+        ollama_backend,
+        pending_downloads,
+        remove_downloads,
+        select_downloads,
+        suggest_candidates,
+    )
 
     try:
         test_cases = EvalHarness.load_jsonl_suite(args.suite)
@@ -448,58 +524,105 @@ def _handle_pick(args: argparse.Namespace, manager: LocalLLMManager) -> None:
     if not test_cases:
         print(f"❌ Suite {args.suite} has no test cases.", file=sys.stderr)
         sys.exit(2)
-
-    refs = [ref.strip() for ref in args.models.split(",") if ref.strip()] if args.models else []
-    if not refs:
-        refs = discover_candidates(manager)
-    if not refs:
+    if args.pull and not args.suggest:
+        print("❌ --pull downloads suggested models: add --suggest.", file=sys.stderr)
+        sys.exit(2)
+    if args.pull and args.disk_budget is None:
         print(
-            "❌ No candidates: no aliases in your config and no installed Ollama models "
-            "(is `ollama serve` running?). Pass --models to list them.",
-            file=sys.stderr,
+            "❌ --pull needs --disk-budget (e.g. --disk-budget 20GB): the most this run may download.", file=sys.stderr
         )
-        sys.exit(1)
+        sys.exit(2)
 
     harness = PickHarness(manager)
-    candidates = harness.plan(
-        refs, context_length=args.context, kv_cache_type=args.kv_cache, max_candidates=args.max_candidates
-    )
-    runnable = [c for c in candidates if c.status == "pending"]
+    candidates = harness.plan(_pick_refs(args, manager), context_length=args.context, kv_cache_type=args.kv_cache)
     hardware = harness.hardware
     assert hardware is not None  # set by plan()
-    if args.dry_run or not runnable:
-        if args.json:
-            print(
-                json.dumps({"context_length": args.context, "candidates": [c.to_dict() for c in candidates]}, indent=2)
+
+    backend: str | None = None
+    if args.suggest:
+        try:
+            backend = ollama_backend(manager)
+            suggestions = suggest_candidates(
+                manager, hardware, candidates, context_length=args.context, kv_cache_type=args.kv_cache, backend=backend
             )
-        else:
-            print("\n" + format_plan(candidates, hardware, args.context) + "\n")
-            if runnable:
-                print(
-                    f"Would measure {len(runnable)} candidate(s) on {len(test_cases)} case(s). Nothing is downloaded."
-                )
+        except OmniLLMError as error:
+            print(f"❌ Cannot suggest models: {error}", file=sys.stderr)
+            sys.exit(1)
+        if args.disk_budget is not None:
+            select_downloads(suggestions, args.disk_budget)
+        candidates += suggestions
+    if args.max_candidates is not None:
+        limit_candidates(candidates, args.max_candidates)
+
+    runnable = [c for c in candidates if c.status == "pending"]
+    downloads = pending_downloads(candidates)
+    download_gb = sum(c.download_gb or 0.0 for c in downloads)
+    free_gb = free_disk_gb(manager, backend) if downloads and backend else None
+    if args.dry_run or not runnable or (downloads and not args.pull):
+        _print_pick_plan(args, candidates, hardware, len(test_cases), download_gb, free_gb)
         if not runnable:
             print("❌ Nothing to measure: no candidate fits this machine.", file=sys.stderr)
             sys.exit(1)
         return
 
-    print(
-        f"Measuring {len(runnable)} candidate(s): {len(test_cases)} case(s) and {args.bench_runs} benchmark run(s) "
-        "each. Nothing is downloaded.",
-        file=sys.stderr,
-    )
-    report = harness.run(
-        candidates,
-        test_cases,
-        context_length=args.context,
-        prefer=args.prefer,
-        min_pass=args.min_pass,
-        bench_tokens=args.bench_tokens,
-        bench_runs=args.bench_runs,
-        suite_name=Path(args.suite).name,
-        progress=lambda message: print(message, file=sys.stderr),
-    )
+    say = lambda message: print(message, file=sys.stderr)  # noqa: E731
+    if downloads:
+        if free_gb is not None and free_gb - download_gb < MIN_FREE_DISK_GB:
+            print(
+                f"❌ Not enough disk space: the downloads need ~{download_gb:.1f} GB and {free_gb:.1f} GB is free "
+                f"(pick keeps {MIN_FREE_DISK_GB:.0f} GB spare). Lower --disk-budget.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+        free = f", {free_gb:.0f} GB free" if free_gb is not None else ""
+        say(f"\nWill download (~{download_gb:.1f} GB{free}):")
+        for c in downloads:
+            say(f"  {c.target.model:<22} ~{c.download_gb or 0:.1f} GB  {c.placement}")
+        cleanup = "kept (--keep)" if args.keep else "removed afterwards"
+        question = (
+            f"Download {len(downloads)} model(s) and measure {len(runnable)} candidate(s)? "
+            f"Downloaded models that don't win are {cleanup}."
+        )
+        if not _confirm(question, args.yes):
+            print("Cancelled; nothing was downloaded.", file=sys.stderr)
+            sys.exit(1)
+
+    try:
+        if downloads:
+            download_candidates(
+                manager,
+                candidates,
+                budget_gb=args.disk_budget,
+                hardware=hardware,
+                context_length=args.context,
+                kv_cache_type=args.kv_cache,
+                analyze=harness._analyze,
+                progress=say,
+            )
+        measured = [c for c in candidates if c.status == "pending"]
+        say(
+            f"Measuring {len(measured)} candidate(s): {len(test_cases)} case(s) and {args.bench_runs} benchmark "
+            "run(s) each."
+        )
+        report = harness.run(
+            candidates,
+            test_cases,
+            context_length=args.context,
+            prefer=args.prefer,
+            min_pass=args.min_pass,
+            bench_tokens=args.bench_tokens,
+            bench_runs=args.bench_runs,
+            suite_name=Path(args.suite).name,
+            progress=say,
+        )
+    except KeyboardInterrupt:
+        fetched = [c.target.model for c in candidates if c.downloaded]
+        if fetched:
+            say(f"\nInterrupted. Kept what this run downloaded: {', '.join(fetched)}")
+            say(f"Remove them with: ollama rm {' '.join(fetched)}")
+        sys.exit(130)
     winner = report.recommended
+    removed, remove_errors = ([], []) if args.keep else remove_downloads(manager, candidates, winner)
 
     saved: Path | None = None
     if args.save_alias and winner is not None:
@@ -522,9 +645,27 @@ def _handle_pick(args: argparse.Namespace, manager: LocalLLMManager) -> None:
             table = pick_alias_table(winner, args.context, "picked")
             print("Add it to omnillm.toml (or pass --save-alias NAME next time):\n")
             print("  " + table.replace("\n", "\n  ") + "\n")
+    _report_downloads(candidates, winner, removed, remove_errors)
     if args.save_alias and winner is None:
         print("❌ Nothing saved: there is no recommendation.", file=sys.stderr)
         sys.exit(1)
+
+
+def _report_downloads(candidates: list[Any], winner: Any, removed: list[Any], errors: list[tuple[Any, str]]) -> None:
+    """What happened to the models this run downloaded (on stderr, so --json output stays clean)."""
+    if removed:
+        freed = sum(c.download_gb or 0.0 for c in removed)
+        names = ", ".join(c.target.model for c in removed)
+        print(
+            f"🧹 Removed {len(removed)} downloaded model(s) that didn't win (~{freed:.1f} GB): {names}", file=sys.stderr
+        )
+        print("   Get one back with `ollama pull <model>`, or rerun with --keep to keep them.", file=sys.stderr)
+    for candidate, error in errors:
+        model = candidate.target.model
+        print(f"⚠️  Couldn't remove {model}: {error}. Remove it with: ollama rm {model}", file=sys.stderr)
+    kept = [c.target.model for c in candidates if c.downloaded and not c.removed]
+    if kept:
+        print(f"📦 Downloaded and kept: {', '.join(kept)}", file=sys.stderr)
 
 
 def _display_path(path: Path) -> str:
@@ -707,6 +848,26 @@ def build_parser() -> argparse.ArgumentParser:
     pick_p.add_argument("--dry-run", action="store_true", help="Show the candidates and fit results; measure nothing")
     pick_p.add_argument("--save-alias", metavar="NAME", help="Save the recommended model as an alias in omnillm.toml")
     pick_p.add_argument("--json", action="store_true", help="Output the full report as JSON")
+    pick_p.add_argument(
+        "--suggest",
+        action="store_true",
+        help="Also suggest popular models that fit and aren't installed, with download sizes (a preview; "
+        "add --pull to download them)",
+    )
+    pick_p.add_argument(
+        "--pull",
+        action="store_true",
+        help="With --suggest: download the suggestions within --disk-budget, measure them, and remove the ones "
+        "that don't win",
+    )
+    pick_p.add_argument(
+        "--disk-budget",
+        type=_disk_size,
+        metavar="SIZE",
+        help="The most --pull may download, e.g. 20GB (required with --pull; largest suggestions first)",
+    )
+    pick_p.add_argument("--keep", action="store_true", help="With --pull: keep downloaded models that don't win")
+    pick_p.add_argument("-y", "--yes", action="store_true", help="With --pull: don't ask before downloading")
 
     # Top-level fallback arguments for backwards compatibility (e.g. `python -m omnillm --model llama3`)
     parser.add_argument("--backend", default=None, help=argparse.SUPPRESS)

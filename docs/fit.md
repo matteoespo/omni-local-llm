@@ -58,7 +58,7 @@ n_gpu_layers = -1
 
 For an installed Ollama model, apply the plan with an alias: `n_ctx` and `n_gpu_layers` are passed to Ollama as `num_ctx` and `num_gpu` (see [Backends & config](backends.md#omnillmtoml-named-backends-and-model-aliases)).
 
-Run `omnillm fit` without arguments for a compatibility matrix of popular models on your machine. Set `HF_TOKEN` for gated repos and `HF_ENDPOINT` for a mirror.
+Run `omnillm fit` without arguments for a compatibility matrix of popular models on your machine (the list lives in [`omnillm/core/catalog.py`](../omnillm/core/catalog.py); [`pick --suggest`](pick.md#suggesting-models-to-download) uses it too). Set `HF_TOKEN` for gated repos and `HF_ENDPOINT` for a mirror.
 
 ## Accuracy
 

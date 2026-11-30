@@ -30,9 +30,10 @@
 | [`omnillm/adapters/ollama_adapter.py`](../omnillm/adapters/ollama_adapter.py) | Ollama integration via official Python client |
 | [`omnillm/adapters/llamacpp_adapter.py`](../omnillm/adapters/llamacpp_adapter.py) | llama.cpp integration + automatic GGUF model caching |
 | [`omnillm/adapters/openai_adapter.py`](../omnillm/adapters/openai_adapter.py) | Any OpenAI-compatible HTTP server (vLLM, llama-server, LM Studio, …) |
+| [`omnillm/core/catalog.py`](../omnillm/core/catalog.py) | Popular Ollama models and their download sizes: `fit`'s compatibility matrix and `pick --suggest` |
 | [`omnillm/core/hardware.py`](../omnillm/core/hardware.py) | Hardware detection, KV-cache/memory estimation, GPU/CPU placement, and quant recommendation |
 | [`omnillm/core/model_info.py`](../omnillm/core/model_info.py) · [`fit.py`](../omnillm/core/fit.py) · [`gguf.py`](../omnillm/core/gguf.py) | Model metadata from Hugging Face / Ollama / GGUF headers, `fit` orchestration and `--pull` |
-| [`omnillm/harness/`](../omnillm/harness/) | `BenchmarkHarness`, `EvalHarness`, `NeedleHarness`, and `PickHarness` (`pick`: fit + eval + bench → Pareto ranking) |
+| [`omnillm/harness/`](../omnillm/harness/) | `BenchmarkHarness`, `EvalHarness`, `NeedleHarness`, and `PickHarness` (`pick`: fit + eval + bench → Pareto ranking; `pick_suggest.py`: `--suggest --pull` downloads) |
 | [`omnillm/server.py`](../omnillm/server.py) | OpenAI-compatible FastAPI HTTP server |
 | [`omnillm/__main__.py`](../omnillm/__main__.py) | The `omnillm` CLI: chat, run, models, bench, eval, serve, fit, pick |
 

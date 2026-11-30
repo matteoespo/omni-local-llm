@@ -4,7 +4,8 @@ Pipeline: candidates (configured aliases and installed Ollama models, or an expl
 (placement, memory and GPU layers at one context length) → load check → your eval suite → a short decode
 benchmark → Pareto front over quality × speed × memory → one recommendation, chosen by `prefer`.
 
-Nothing is downloaded: every request is sent with ``local_files_only``.
+Measuring never downloads: every request is sent with ``local_files_only``. Suggesting and downloading new
+models (``--suggest --pull``) is a separate, explicit step: see `omnillm.harness.pick_suggest`.
 """
 
 import math
@@ -59,6 +60,14 @@ class PickCandidate:
     pareto: bool = False
     elapsed_s: float = 0.0
     local: bool = True  # runs on this machine (Ollama, llama.cpp), so fit and runtime options apply
+    installed: bool = True  # False for a suggested model that isn't downloaded yet
+    download_gb: float | None = None  # approximate download size, set for suggested models
+    downloaded: bool = False  # downloaded by this run
+    removed: bool = False  # downloaded by this run, then removed because it didn't win
+
+    @property
+    def suggested(self) -> bool:
+        return self.download_gb is not None
 
     @property
     def memory_gb(self) -> float | None:
@@ -141,6 +150,10 @@ class PickCandidate:
             "tokens_per_second": round(self.tokens_per_second, 2),
             "pareto": self.pareto,
             "elapsed_s": round(self.elapsed_s, 1),
+            "suggested": self.suggested,
+            "download_gb": self.download_gb,
+            "downloaded": self.downloaded,
+            "removed": self.removed,
             "failures": [
                 {"name": r.test_case.name, "error": r.error}
                 for r in (self.eval.results if self.eval else ())
@@ -320,6 +333,8 @@ class PickReport:
                     notes.append("★ fastest")
                 if not c.pareto:
                     notes.append("(dominated)")
+                if c.downloaded:
+                    notes.append("(downloaded, removed)" if c.removed else "(downloaded)")
                 memory = "?" if c.memory_gb is None else f"{'' if c.memory_exact else '~'}{c.memory_gb:.1f} GB"
                 rows.append(
                     [
@@ -351,7 +366,7 @@ class PickReport:
         if not_measured:
             lines.append("")
             lines.append("Not measured:")
-            lines.extend(f"  {c.ref}: {c.reason}" for c in not_measured)
+            lines.extend(f"  {c.ref}: {c.reason}" + (" (removed)" if c.removed else "") for c in not_measured)
 
         lines.append("")
         if self.recommended is not None:
@@ -372,7 +387,13 @@ def format_plan(candidates: Sequence[PickCandidate], hardware: HardwareProfile, 
     rows = []
     for c in candidates:
         memory = "?" if c.memory_gb is None else f"{'' if c.memory_exact else '~'}{c.memory_gb:.1f} GB"
-        verdict = "will run" if c.status == "pending" else c.status
+        verdict: str
+        if c.status != "pending":
+            verdict = c.status
+        elif not c.installed:
+            verdict = f"download ~{c.download_gb or 0:.1f} GB"
+        else:
+            verdict = "will run"
         rows.append([c.ref, c.quant.quant if c.quant else "?", c.placement, memory, verdict, c.reason])
     headers = ["MODEL", "QUANT", "PLACEMENT", "MEMORY", "STATUS", ""]
     widths = [max(len(row[i]) for row in [headers, *rows]) for i in range(len(headers))]
@@ -434,7 +455,7 @@ def _quant_in_use(recommendation: FitRecommendation, target: ModelTarget) -> Qua
 
 def _failure_reason(error: Exception) -> str:
     if isinstance(error, ModelNotDownloadedError):
-        return "not downloaded (pick never downloads models; pull it first)"
+        return "not downloaded (pull it first, or let --suggest --pull download suggested models)"
     text = str(error).strip().splitlines()[0] if str(error).strip() else type(error).__name__
     if not isinstance(error, OmniLLMError):
         text = f"{type(error).__name__}: {text}"
@@ -447,6 +468,13 @@ def _duration(seconds: float) -> str:
 
 
 Analyze = Callable[..., FitRecommendation]
+
+
+def limit_candidates(candidates: Sequence[PickCandidate], max_candidates: int) -> None:
+    """Keeps the first `max_candidates` pending candidates (in order) and marks the rest skipped."""
+    runnable = [c for c in candidates if c.status == "pending"]
+    for candidate in runnable[max_candidates:]:
+        candidate.status, candidate.reason = "skipped", f"left out by --max-candidates {max_candidates}"
 
 
 class PickHarness:
@@ -505,9 +533,7 @@ class PickHarness:
                 needed = f": {smallest.quant} needs ~{smallest.required_memory_gb:.1f} GB" if smallest else ""
                 candidate.status, candidate.reason = "skipped", f"doesn't fit at context {context_length:,}{needed}"
         if max_candidates is not None:
-            runnable = [c for c in candidates if c.status == "pending"]
-            for candidate in runnable[max_candidates:]:
-                candidate.status, candidate.reason = "skipped", f"left out by --max-candidates {max_candidates}"
+            limit_candidates(candidates, max_candidates)
         return candidates
 
     def _runs_locally(self, backend: str) -> bool:

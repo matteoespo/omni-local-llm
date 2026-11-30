@@ -379,7 +379,7 @@ def test_cli_pick_json_and_dry_run(
         monkeypatch, manager, "pick", "--suite", str(suite), "--dry-run", "--models", "ollama/big:7b,ollama/huge:70b"
     )
     out, _ = capsys.readouterr()
-    assert "will run" in out and "doesn't fit" in out and "Would measure 1 candidate(s) on 3 case(s)" in out
+    assert "will run" in out and "doesn't fit" in out and "Would measure 1 installed candidate(s) on 3 case(s)" in out
     assert server.calls == []  # a dry run measures nothing
 
     run_cli(monkeypatch, manager, "pick", "--suite", str(suite), "--json", "--bench-runs", "1", "--min-pass", "100%")

@@ -1,6 +1,6 @@
 # Pick: the best model for your own tasks
 
-`omnillm fit` answers "**can** this model run here?". `omnillm pick` answers "**which** of the models I have is best for **my** tasks?". It runs your own prompts on every candidate and measures quality, speed and memory on your hardware.
+`omnillm fit` answers "**can** this model run here?". `omnillm pick` answers "**which** of the models I have is best for **my** tasks?", and, with `--suggest`, "**which models should I download?**". It runs your own prompts on every candidate and measures quality, speed and memory on your hardware.
 
 ```bash
 omnillm pick --suite docs/examples/tasks.jsonl
@@ -22,7 +22,7 @@ Pass counts within 1 of each other are within the noise of a 6-case suite. Memor
 ```
 *(Illustrative output.)*
 
-Nothing is downloaded: every request is sent with `local_files_only`, so a model that isn't installed shows up as "not downloaded".
+Measuring never downloads anything: every request is sent with `local_files_only`, so a model that isn't installed shows up as "not downloaded". Downloads happen only in the explicit [`--suggest --pull`](#suggesting-models-to-download) step.
 
 ## How it works
 
@@ -46,6 +46,31 @@ Small suites are noisy. With 6 cases, 6/6 against 5/6 is not good evidence that 
 `--min-pass` (default `0.5`, also accepts `50%`): a model that passes less than this share of your suite is never recommended. If no model reaches it, `pick` says so, names the best one, and recommends nothing.
 
 More cases give a smaller margin relative to the suite size and a more reliable ranking. 20–50 cases that look like your real work beat a handful of trivia questions.
+
+## Suggesting models to download
+
+```bash
+omnillm pick --suite tasks.jsonl --suggest                                # preview: what's worth downloading
+omnillm pick --suite tasks.jsonl --suggest --pull --disk-budget 20GB      # download, measure, clean up
+```
+
+`--suggest` adds popular models (Ollama library tags, from [`omnillm/core/catalog.py`](../omnillm/core/catalog.py), the same list as `omnillm fit`'s compatibility matrix) that aren't installed and that would run well here:
+
+- `fit` says they fit at `--context`, sized from the file the default tag downloads
+- on a machine with a GPU, models that would run only from system RAM are left out (too slow to be worth the download)
+- on a machine without one, models above 8.5B active parameters are left out (MoE models with few active parameters stay in)
+
+On its own, `--suggest` is a **preview**: it lists the suggestions with their download sizes and the free disk space, and suggests a `--disk-budget`. Nothing is downloaded and nothing is measured.
+
+With **`--pull --disk-budget SIZE`**:
+
+1. The largest suggestions that fit in the budget are chosen (the most capable models first). `--max-candidates` caps the total.
+2. `pick` shows what it will download and asks before starting (`--yes` skips the question; without a terminal, `--yes` is required). If the Ollama server runs on this machine, `pick` checks its model folder (`$OLLAMA_MODELS` or `~/.ollama/models`) has room for the downloads plus 2 GB.
+3. Each model is pulled with progress. The budget is re-checked with real sizes as downloads finish, and each download is analysed again by `fit` from its real metadata; one that doesn't fit after all is skipped.
+4. Downloads are measured with your installed models.
+5. **Downloads that don't win are removed** (`--keep` keeps them). The winner is kept. Models you had before the run are never removed. If you interrupt the run, nothing is removed and `pick` prints the `ollama rm` command for what it downloaded.
+
+Catalog sizes are approximate (what the default tag downloaded when the list was last updated). Updating the list is a one-line change to the catalog.
 
 ## Saving the winner
 
@@ -71,6 +96,11 @@ omnillm chat --model best
 | `--dry-run` | | Show the candidates and `fit`'s verdicts; measure nothing |
 | `--save-alias NAME` | | Save the recommendation as an alias |
 | `--json` | | The full report: every candidate's numbers, failed case names, the margin and the reason |
+| `--suggest` | | Add catalog models that fit and aren't installed (a preview without `--pull`) |
+| `--pull` | | With `--suggest`: download the suggestions, measure them, remove the ones that don't win |
+| `--disk-budget SIZE` | (required with `--pull`) | The most `--pull` may download, e.g. `20GB` or `500MB` |
+| `--keep` | | With `--pull`: keep downloads that don't win |
+| `-y`, `--yes` | | With `--pull`: don't ask before downloading |
 
 Each candidate takes roughly its suite time plus a few seconds of benchmark. Progress and an estimate of the time left (scaled by model size) go to stderr. Use `--dry-run` first to see what would run, and `--max-candidates` to cap it.
 
@@ -96,7 +126,7 @@ print(report.recommended.ref if report.recommended else report.reason)
 - **Memory is `fit`'s estimate, not a measurement.** It's exact for GGUF files whose sizes are known and estimated (`~`) otherwise.
 - **GPU layer counts come from the free VRAM when `pick` starts.** Close other GPU apps first. Ollama keeps recently used models loaded for a few minutes and normally unloads them when a new model needs the room.
 - **Pass/fail only.** Open-ended tasks (summaries, rewriting) need a check you can express as a regex, JSON Schema, JSON values or a tool call. An LLM judge is planned after v1.
-- **Installed models only, for now.** Suggesting and downloading new models that fit (within a disk budget) is the next step ([#36](https://github.com/matteoespo/omni-local-llm/issues/36)).
+- **Suggestions come from a short curated list** of Ollama models, not all of Hugging Face, and only Ollama backends can download them. To try any other model, pull it yourself (or point an alias at it) and run `pick` again.
 
 ---
 

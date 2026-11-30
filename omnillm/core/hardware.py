@@ -8,6 +8,7 @@ from dataclasses import asdict, dataclass, field
 from enum import StrEnum
 from typing import Any
 
+from omnillm.core.catalog import MODEL_CATALOG
 from omnillm.core.model_info import (
     GIB,
     SOURCE_DESCRIPTIONS,
@@ -639,25 +640,10 @@ def recommend_model_fit(
 def suggest_models_for_hardware(hardware: HardwareProfile | None = None) -> list[dict[str, Any]]:
     """Rates popular local models (estimated from their sizes) against the detected hardware."""
     hardware = hardware or detect_hardware()
-
-    candidate_models = [
-        ("smollm:135m", 0.135, None, "Ultra-fast lightweight model for embedded & testing"),
-        ("llama3.2:1b", 1.0, None, "High-efficiency edge & mobile model"),
-        ("llama3.2:3b", 3.2, None, "Strong quality-to-size ratio for laptops"),
-        ("qwen3:4b", 4.0, None, "Small reasoning model with tool calling"),
-        ("qwen3:8b", 8.2, None, "General-purpose workhorse with thinking mode"),
-        ("gemma3:12b", 12.0, None, "Multimodal (vision) mid-size model"),
-        ("phi4:14b", 14.7, None, "Strong reasoning for its size"),
-        ("gpt-oss:20b", 20.9, 3.6, "MoE: ~3.6B active, fast even with partial offload"),
-        ("mistral-small:24b", 24.0, None, "Capable mid-large model for workstations"),
-        ("qwen3:30b-a3b", 30.5, 3.3, "MoE: ~3.3B active, fast even with partial offload"),
-        ("qwen3:32b", 32.8, None, "Near-frontier dense model for workstations"),
-        ("llama3.3:70b", 70.6, None, "Large dense model for multi-GPU / high-memory Macs"),
-    ]
-
     suggestions = []
-    for name, size, active, desc in candidate_models:
-        info = ModelInfo(name=name, architecture=estimated_architecture(size, active), source="estimated")
+    for model in MODEL_CATALOG:
+        name, size, desc = model.name, model.params_b, model.description
+        info = ModelInfo(name=name, architecture=estimated_architecture(size, model.active_b), source="estimated")
         fit = recommend_model_fit(name, context_length=4096, hardware=hardware, info=info)
         best = fit.recommended
         suggestions.append(

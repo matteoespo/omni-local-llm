@@ -46,6 +46,8 @@ omnillm fit llama3.2:3b --json                            # installed Ollama mod
 omnillm pick --suite docs/examples/tasks.jsonl --dry-run  # which candidates fit, measure nothing
 omnillm pick --suite my_tasks.jsonl --prefer quality --save-alias best
 omnillm pick --suite my_tasks.jsonl --models coder,ollama/qwen2.5:7b --context 8192 --json
+omnillm pick --suite my_tasks.jsonl --suggest            # models worth downloading, with sizes (preview)
+omnillm pick --suite my_tasks.jsonl --suggest --pull --disk-budget 20GB   # download, measure, remove losers
 ```
 
 `pick` is documented in [pick.md](pick.md).
