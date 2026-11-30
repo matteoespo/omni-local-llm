@@ -99,6 +99,17 @@ class PickCandidate:
         return statistics.median(run.tokens_per_second for run in self.bench.runs)
 
     @property
+    def seconds_per_task(self) -> float:
+        """Median time to answer one suite case: what you wait on your own tasks (inf when not measured).
+
+        This is pick's speed: unlike tokens/sec it counts how much a model writes, so a thinking model that
+        reasons for a minute before answering is slow, however fast it generates.
+        """
+        if not self.eval or not self.eval.results:
+            return math.inf
+        return statistics.median(result.latency_ms for result in self.eval.results) / 1000
+
+    @property
     def ttft_ms(self) -> float | None:
         if not self.bench or not self.bench.runs:
             return None
@@ -149,6 +160,7 @@ class PickCandidate:
             "total": self.total,
             "pass_rate": round(self.pass_rate, 4),
             "ttft_ms": round(self.ttft_ms, 1) if self.ttft_ms is not None else None,
+            "seconds_per_task": round(self.seconds_per_task, 3) if self.eval else None,
             "tokens_per_second": round(self.tokens_per_second, 2),
             "pareto": self.pareto,
             "elapsed_s": round(self.elapsed_s, 1),
@@ -172,8 +184,9 @@ def _memory_or_inf(candidate: PickCandidate) -> float:
 def _dominates(a: PickCandidate, b: PickCandidate) -> bool:
     """True when `a` is at least as good as `b` on quality, speed and memory, and better on one."""
     a_mem, b_mem = _memory_or_inf(a), _memory_or_inf(b)
-    at_least = a.passed >= b.passed and a.tokens_per_second >= b.tokens_per_second and a_mem <= b_mem
-    better = a.passed > b.passed or a.tokens_per_second > b.tokens_per_second or a_mem < b_mem
+    a_time, b_time = a.seconds_per_task, b.seconds_per_task
+    at_least = a.passed >= b.passed and a_time <= b_time and a_mem <= b_mem
+    better = a.passed > b.passed or a_time < b_time or a_mem < b_mem
     return at_least and better
 
 
@@ -184,13 +197,13 @@ def mark_pareto(candidates: Sequence[PickCandidate]) -> None:
 
 
 def _fastest_first(candidate: PickCandidate) -> tuple[float, float, int]:
-    return (-candidate.tokens_per_second, _memory_or_inf(candidate), -candidate.passed)
+    return (candidate.seconds_per_task, _memory_or_inf(candidate), -candidate.passed)
 
 
 def _speedup(fast: PickCandidate, slow: PickCandidate) -> str:
-    if slow.tokens_per_second <= 0:
+    if not 0 < fast.seconds_per_task < math.inf or slow.seconds_per_task == math.inf:
         return "faster"
-    return f"{fast.tokens_per_second / slow.tokens_per_second:.1f}× faster"
+    return f"{slow.seconds_per_task / fast.seconds_per_task:.1f}× faster"
 
 
 def _passes(count: int) -> str:
@@ -211,6 +224,8 @@ def choose(
       is too small to tell apart don't cost speed).
     * ``speed``: the fastest model.
 
+    Speed is `PickCandidate.seconds_per_task`: the median time to answer a case of the suite.
+
     Candidates passing less than `min_pass` of the suite are never recommended.
     """
     measured = [c for c in candidates if c.status == "ok"]
@@ -219,7 +234,7 @@ def choose(
     n = measured[0].total
     eligible = [c for c in measured if c.pass_rate >= min_pass]
     if not eligible:
-        best = max(measured, key=lambda c: (c.passed, c.tokens_per_second))
+        best = max(measured, key=lambda c: (c.passed, -c.seconds_per_task))
         return None, (
             f"No candidate passes at least {min_pass:.0%} of the suite (best: {best.ref}, {best.passed}/{n}). "
             "Lower --min-pass to accept it."
@@ -230,7 +245,7 @@ def choose(
     if prefer == "speed":
         winner = min(eligible, key=_fastest_first)
         floor = f" passing at least {min_pass:.0%}" if min_pass > 0 else ""
-        reason = f"Fastest model ({winner.tokens_per_second:.1f} tok/s){floor} ({winner.passed}/{n})."
+        reason = f"Fastest model ({_format_seconds(winner.seconds_per_task)} per task){floor} ({winner.passed}/{n})."
         if winner.passed < best_passes:
             leader = min(top, key=_fastest_first)
             reason += f" {leader.ref} passes {best_passes}/{n}."
@@ -242,11 +257,7 @@ def choose(
             ", and the fastest of those tied." if len(top) > 1 else "."
         )
         rival = min(
-            (
-                c
-                for c in eligible
-                if c.passed >= best_passes - margin and c.tokens_per_second > winner.tokens_per_second
-            ),
+            (c for c in eligible if c.passed >= best_passes - margin and c.seconds_per_task < winner.seconds_per_task),
             key=_fastest_first,
             default=None,
         )
@@ -278,6 +289,12 @@ def _hardware_label(hardware: HardwareProfile) -> str:
     return f"CPU only, {hardware.total_ram_gb:.0f} GB RAM"
 
 
+def _format_seconds(seconds: float) -> str:
+    if seconds == math.inf:
+        return "-"
+    return f"{seconds:.1f} s" if seconds < 60 else _duration(seconds)
+
+
 def _format_ttft(ms: float | None) -> str:
     if ms is None:
         return "-"
@@ -301,7 +318,7 @@ class PickReport:
     def measured(self) -> list[PickCandidate]:
         """Candidates that finished, most passes first, then fastest."""
         done = [c for c in self.candidates if c.status == "ok"]
-        return sorted(done, key=lambda c: (-c.passed, -c.tokens_per_second, _memory_or_inf(c)))
+        return sorted(done, key=lambda c: (-c.passed, c.seconds_per_task, _memory_or_inf(c)))
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -326,13 +343,13 @@ class PickReport:
         measured = self.measured
         if measured:
             best_passes = max(c.passed for c in measured)
-            top_speed = max(c.tokens_per_second for c in measured)
+            quickest = min(c.seconds_per_task for c in measured)
             rows = []
             for c in measured:
                 notes = []
                 if c.passed == best_passes:
                     notes.append("★ best quality")
-                if c.tokens_per_second == top_speed and top_speed > 0:
+                if c.seconds_per_task == quickest:
                     notes.append("★ fastest")
                 if not c.pareto:
                     notes.append("(dominated)")
@@ -347,14 +364,15 @@ class PickReport:
                         c.placement,
                         memory,
                         f"{c.passed}/{c.total}",
+                        _format_seconds(c.seconds_per_task),
                         _format_ttft(c.ttft_ms),
                         f"{c.tokens_per_second:.1f}",
                         "  ".join(notes),
                     ]
                 )
-            headers = ["", "MODEL", "QUANT", "PLACEMENT", "MEMORY", "PASS", "TTFT", "TOK/S", ""]
+            headers = ["", "MODEL", "QUANT", "PLACEMENT", "MEMORY", "PASS", "PER TASK", "TTFT", "TOK/S", ""]
             widths = [max(len(row[i]) for row in [headers, *rows]) for i in range(len(headers))]
-            right = {4, 5, 6, 7}
+            right = {4, 5, 6, 7, 8}
 
             def line(values: list[str]) -> str:
                 cells = [v.rjust(widths[i]) if i in right else v.ljust(widths[i]) for i, v in enumerate(values)]
@@ -384,7 +402,8 @@ class PickReport:
         if measured:
             lines.append(
                 f"Pass counts within {self.margin} of each other are within the noise of a {self.suite_size}-case "
-                "suite. Memory is the fit estimate (~ when the file size is estimated)."
+                "suite. PER TASK, the speed used for ranking, is the median time to answer a case; TTFT and TOK/S "
+                "come from the benchmark. Memory is the fit estimate (~ when the file size is estimated)."
             )
         return "\n".join(lines)
 
@@ -619,7 +638,10 @@ class PickHarness:
             say(f"[{index}/{len(runnable)}] {candidate.ref} ({candidate.placement}{size})".replace(" (?)", ""))
             self._measure(candidate, test_cases, context_length, bench_prompt, bench_tokens, bench_runs, seed)
             if candidate.status == "ok":
-                result = f"{candidate.passed}/{candidate.total} passed, {candidate.tokens_per_second:.1f} tok/s"
+                result = (
+                    f"{candidate.passed}/{candidate.total} passed, {_format_seconds(candidate.seconds_per_task)} "
+                    f"per task, {candidate.tokens_per_second:.1f} tok/s"
+                )
             else:
                 result = f"failed: {candidate.reason}"
             loading = f", {_duration(candidate.load_s)} loading" if candidate.load_s >= 5 else ""

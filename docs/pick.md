@@ -7,20 +7,25 @@ omnillm pick --suite docs/examples/tasks.jsonl
 ```
 
 ```
-Candidates (GTX 1650 4 GB, 16 GB RAM, context 4,096), suite: tasks.jsonl (6 cases)
+Candidates (GTX 1650 4 GB, 15 GB RAM, context 4,096), suite: tasks.jsonl (6 cases)
 
-  MODEL                QUANT  PLACEMENT        MEMORY PASS   TTFT TOK/S
-  ollama/qwen2.5:7b    Q4_K_M GPU+CPU (16/28) ~5.4 GB  6/6 0.9 s  12.0 ★ best quality
-→ ollama/llama3.2:3b   Q4_K_M GPU             ~3.3 GB  5/6 0.2 s  55.9 ★ fastest
-  ollama/llama3.1:8b   Q4_K_M GPU+CPU (16/32) ~6.2 GB  5/6 1.0 s  11.4 (dominated)
+  MODEL                   QUANT  PLACEMENT       MEMORY PASS PER TASK  TTFT TOK/S
+  ollama/qwen2.5:7b       Q4_K_M GPU+CPU (17/28) 5.1 GB  6/6    1.4 s 86 ms  14.1 ★ best quality
+  ollama/granite4.2:3b    Q4_K_M GPU             2.9 GB  6/6    3.6 s 30 ms  51.9 ★ best quality
+  ollama/qwen3:4b         Q4_K_M GPU             3.4 GB  6/6   12.6 s 39 ms  43.4 ★ best quality  (dominated)
+→ ollama/llama3.2:3b      Q4_K_M GPU             2.8 GB  5/6    0.4 s 32 ms  54.9
+  ollama/phi4-mini:latest Q4_K_M GPU             3.3 GB  5/6    0.4 s 34 ms  44.3 (dominated)
+  ollama/phi3:latest      Q4_0   GPU+CPU (26/32) 4.0 GB  5/6    0.4 s 60 ms  33.0 (dominated)
+  ollama/llama3.1:latest  Q4_K_M GPU+CPU (18/32) 5.6 GB  5/6    1.4 s 91 ms  13.5 (dominated)
+  ollama/moondream:latest Q4_0   GPU             2.9 GB  2/6    0.2 s 18 ms 110.2 ★ fastest
 
 Not measured:
-  ollama/llama3.3:70b: doesn't fit at context 4,096: Q2_K needs ~27.9 GB
+  ollama/nomic-embed-text:latest: embedding model (can't chat)
 
-Recommended (balanced): ollama/llama3.2:3b. 5/6 is within the tie margin (±1) of the best (ollama/qwen2.5:7b, 6/6), and it is 4.7× faster.
-Pass counts within 1 of each other are within the noise of a 6-case suite. Memory is the fit estimate (~ when the file size is estimated).
+Recommended (balanced): ollama/llama3.2:3b. 5/6 is within the tie margin (±1) of the best (ollama/qwen2.5:7b, 6/6), and it is 3.5× faster.
+Pass counts within 1 of each other are within the noise of a 6-case suite. PER TASK, the speed used for ranking, is the median time to answer a case; TTFT and TOK/S come from the benchmark. Memory is the fit estimate (~ when the file size is estimated).
 ```
-*(Illustrative output.)*
+*(Real output on a GTX 1650 with Ollama and the 6-case example suite. qwen3:4b scores 6/6 too, but it reasons before answering: 12.6 s per task.)*
 
 Measuring never downloads anything: every request is sent with `local_files_only`, so a model that isn't installed shows up as "not downloaded". Downloads happen only in the explicit [`--suggest --pull`](#suggesting-models-to-download) step.
 
@@ -33,13 +38,15 @@ Measuring never downloads anything: every request is sent with `local_files_only
 5. **Benchmark.** `--bench-runs` (default 3) streamed generations of `--bench-tokens` (default 128). TTFT and decode tokens/sec are medians. A thinking model's reasoning tokens (Ollama `thinking`, OpenAI-compatible `reasoning_content`) count as generated tokens.
 6. **Rank.** Candidates no other candidate beats on all three of passes, speed and memory form the Pareto front. Dominated ones are marked `(dominated)`. Then one model is recommended according to `--prefer`.
 
+**Speed means time per task:** the median time a candidate took to answer a case of your suite (the `PER TASK` column). That's what you wait for, and it counts how much a model writes: a thinking model such as qwen3 may generate 30 tokens/sec but reason for a minute before answering, so it ranks as slow. TTFT and TOK/S come from the benchmark and are shown for information.
+
 ## Choosing: `--prefer`, the tie margin and `--min-pass`
 
 Small suites are noisy. With 6 cases, 6/6 against 5/6 is not good evidence that one model is better. `pick` treats pass counts within **about one standard error** of each other as tied: `floor(sqrt(cases / 2))` cases. That's 1 case for 6, 2 for 12, 5 for 50 and 7 for 100. The output always says what margin it used.
 
 | `--prefer` | Recommends |
 |---|---|
-| `balanced` (default) | The fastest model whose pass count is within the tie margin of the best, so you don't pay in speed for a difference the suite can't measure |
+| `balanced` (default) | The fastest model (time per task) whose pass count is within the tie margin of the best, so you don't wait longer for a difference the suite can't measure |
 | `quality` | The model with the most passes (exact ties go to the faster one). The explanation names any much faster model within the margin |
 | `speed` | The fastest model that clears `--min-pass` |
 

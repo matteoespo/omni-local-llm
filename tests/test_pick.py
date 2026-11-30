@@ -44,12 +44,18 @@ HW = HardwareProfile(
 # ---------------------------------------------------------------- ranking
 
 
-def measured(ref: str, passed: int, total: int = 12, tps: float = 10.0, memory: float | None = 4.0) -> PickCandidate:
-    """A candidate that finished: `passed` of `total` cases, `tps` decode speed, `memory` GB."""
+def measured(
+    ref: str, passed: int, total: int = 12, tps: float = 10.0, memory: float | None = 4.0, task_s: float | None = None
+) -> PickCandidate:
+    """A candidate that finished: `passed` of `total` cases, `tps` decode speed, `memory` GB.
+
+    Each case takes `task_s` seconds (default: a 100-token answer at `tps`).
+    """
+    latency_ms = (task_s if task_s is not None else 100 / tps) * 1000
     case = EvalTestCase(name="c", prompt="p")
     candidate = PickCandidate(ref=ref, target=ModelTarget("ollama", ref), status="ok")
     candidate.eval = EvalSuiteResult(
-        "ollama", ref, [EvalTestResult(case, passed=i < passed, latency_ms=1.0) for i in range(total)]
+        "ollama", ref, [EvalTestResult(case, passed=i < passed, latency_ms=latency_ms) for i in range(total)]
     )
     run = BenchmarkMetrics(
         ttft_ms=200.0, total_time_ms=1000.0, prompt_tokens=8, completion_tokens=64, tokens_per_second=tps
@@ -108,7 +114,7 @@ def test_speed_takes_the_fastest_model_above_min_pass():
     useless = measured("tiny", 2, tps=300.0)  # fastest, but below --min-pass
     winner, reason = choose([best, fast, useless], "speed", margin=2, min_pass=0.5)
     assert winner is fast
-    assert "Fastest model (55.9 tok/s) passing at least 50% (7/12). qwen passes 11/12." in reason
+    assert "Fastest model (1.8 s per task) passing at least 50% (7/12). qwen passes 11/12." in reason
 
 
 def test_no_recommendation_below_min_pass():
@@ -166,6 +172,7 @@ class FakeOllamaServer:
             raise self.ResponseError(500, spec["fail"])
         if not kwargs["stream"]:
             prompt = kwargs["messages"][-1]["content"]
+            self.clock.now += 10 / spec["tps"]  # a ~10-token answer
             return {"message": {"content": spec["answers"].get(prompt, "OK")}, "done": True}
         return self._stream(spec["tps"], kwargs.get("options", {}).get("num_predict", 16))
 
@@ -425,14 +432,15 @@ def test_load_time_is_reported_and_kept_out_of_the_size_scaling(clock: Clock):
     )
 
     big, small = report.candidates
-    assert (big.load_s, small.load_s) == (40.0, 2.0)
-    assert ", 40 s loading; about " in progress[1]  # a slow (cold) load is called out
+    # The load check includes its own short answer (10 tokens at the model's speed).
+    assert (big.load_s, small.load_s) == (pytest.approx(40.0 + 10 / 12), pytest.approx(2.0 + 10 / 60))
+    assert ", 41 s loading; about " in progress[1]  # a slow (cold) load is called out
     assert "loading" not in progress[3]  # a quick one isn't
     # Time left after big = its measuring time scaled to small's size, plus big's load time.
     measuring = big.elapsed_s - big.load_s
-    expected = measuring * small.memory_gb / big.memory_gb + 40.0  # type: ignore[operator]
+    expected = measuring * small.memory_gb / big.memory_gb + big.load_s  # type: ignore[operator]
     assert progress[1].endswith(f"about {_duration(expected)} left")
-    assert report.to_dict()["candidates"][0]["load_s"] == 40.0
+    assert report.to_dict()["candidates"][0]["load_s"] == 40.8
 
 
 def test_vram_held_by_loaded_ollama_models_counts_as_free(clock: Clock, monkeypatch: pytest.MonkeyPatch):
@@ -455,3 +463,15 @@ def test_vram_held_by_loaded_ollama_models_counts_as_free(clock: Clock, monkeypa
     harness = PickHarness(remote, analyze=fake_fit)
     harness.plan(["ollama/small:1b"])
     assert harness.reclaimed_vram_gb == 0.0  # another machine's VRAM says nothing about this one
+
+
+def test_speed_is_time_per_task_so_thinking_models_rank_slow():
+    """A thinking model generates fast but reasons for a minute before answering: that's what you wait for."""
+    thinker = measured("qwen3", 12, tps=30.0, task_s=60.0)
+    direct = measured("granite", 11, tps=25.0, task_s=1.5)
+    mark_pareto([thinker, direct])
+    assert thinker.pareto and direct.pareto  # better quality vs. much faster: both on the front
+    winner, reason = choose([thinker, direct], "balanced", margin=2)
+    assert winner is direct and "40.0× faster" in reason
+    assert choose([thinker, direct], "speed")[0] is direct  # despite its higher tok/s
+    assert direct.to_dict()["seconds_per_task"] == 1.5
