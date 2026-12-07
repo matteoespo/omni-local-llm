@@ -1,0 +1,25 @@
+@title omnillm pick — GTX 1650 laptop · Ollama · real output, sped up
+@size 110 19
+@hold 9
+$ uvx omni-local-llm pick --suite starter
+@wait 0.6
+#dim Measuring 8 candidate(s): 6 case(s) and 3 benchmark run(s) each.
+@wait 1.2
+#dim [1/8] ollama/phi4-mini:latest ... [8/8] ollama/llama3.1:latest   (8 min 30 s, sped up here)
+@wait 1.0
+
+Candidates (NVIDIA GeForce GTX 1650 4 GB, 15 GB RAM, context 4,096), suite: starter (6 cases)
+
+#dim   MODEL                   QUANT  PLACEMENT       MEMORY PASS PER TASK  TTFT TOK/S
+  ollama/qwen2.5:7b       Q4_K_M GPU+CPU (17/28) 5.1 GB  6/6    1.3 s 79 ms  14.6 ★ best quality
+  ollama/granite4.2:3b    Q4_K_M GPU             2.9 GB  6/6    3.7 s 38 ms  51.7 ★ best quality
+#yellow   ollama/qwen3:4b         Q4_K_M GPU             3.4 GB  6/6   12.8 s 41 ms  43.0 ★ best quality  (dominated)
+#green → ollama/llama3.2:3b      Q4_K_M GPU             2.8 GB  5/6    0.4 s 32 ms  55.0
+  ollama/phi4-mini:latest Q4_K_M GPU             3.3 GB  5/6    0.4 s 37 ms  43.9 (dominated)
+  ollama/phi3:latest      Q4_0   GPU+CPU (26/32) 4.0 GB  5/6    0.4 s 59 ms  34.4 (dominated)
+  ollama/llama3.1:latest  Q4_K_M GPU+CPU (18/32) 5.6 GB  5/6    1.5 s 90 ms  12.6 (dominated)
+  ollama/moondream:latest Q4_0   GPU             2.9 GB  2/6    0.2 s 19 ms 111.1 ★ fastest
+@wait 1.0
+
+#green Recommended (balanced): ollama/llama3.2:3b. 5/6 is within the tie margin (±1) of the best
+#green (ollama/qwen2.5:7b, 6/6), and it is 3.3× faster.

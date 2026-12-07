@@ -111,6 +111,10 @@ omnillm eval --model coder --suite my_tests.jsonl    # regex, JSON Schema, JSON 
 omnillm eval --model coder --needle                  # needle-in-a-haystack retrieval
 ```
 
+<p align="center">
+  <img src="docs/assets/pick-demo.svg" width="100%" alt="Terminal demo: omnillm pick --suite starter ranks 8 installed Ollama models on a GTX 1650. qwen2.5:7b, granite4.2:3b and qwen3:4b pass 6/6 (qwen3 takes 12.8 s per task because it reasons first); llama3.2:3b passes 5/6, within the noise margin, at 0.4 s per task and is recommended">
+</p>
+
 `pick` runs your suite and a short benchmark on every installed model that `fit` says will run, at the placement `fit` computed, and recommends one. Small suites are noisy, so pass counts within about one standard error count as ties. With `--suggest --pull`, it also downloads popular models that fit, within your disk budget, and removes the ones that don't win. → [Pick docs](docs/pick.md) · [Harness docs](docs/harness.md)
 
 ## How is this different from…?

@@ -3,7 +3,8 @@
 #   vhs docs/assets/demo.tape
 #
 # The README uses docs/assets/demo.svg (an animated SVG of the same three commands, from real output);
-# this tape is for when a GIF/MP4 is handier, e.g. for social posts.
+# this tape is for when a GIF/MP4 is handier, e.g. for social posts. For new SVG demos, paste real output
+# into a transcript and run scripts/terminal_svg.py (docs/assets/pick-demo.txt is an example).
 
 Output docs/assets/demo.gif
 
