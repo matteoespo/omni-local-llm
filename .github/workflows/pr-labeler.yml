@@ -1,5 +1,7 @@
 name: Auto-label PRs
 
+# Needs an Actions policy that allows pull_request_target (Settings > Actions > Policies): GitHub blocks it in
+# public repos by default. It's safe here: the job never checks out or runs code from the pull request.
 on:
   pull_request_target:
     types: [opened, synchronize, reopened]

@@ -1,10 +1,10 @@
 name: Release Drafter
 
+# Only on pushes to main: GitHub blocks pull_request_target in public repos by default, and the draft
+# only changes when something is merged anyway.
 on:
   push:
     branches: [main]
-  pull_request_target:
-    types: [opened, reopened, synchronize]
 
 permissions:
   contents: write
