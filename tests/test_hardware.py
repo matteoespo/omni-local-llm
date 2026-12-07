@@ -398,3 +398,78 @@ def test_profile_lines_mark_manual_memory_and_hint_at_vram_when_no_gpu_is_found(
     assert "memory set manually" in manual and "Set by hand:  --ram 64 GB, --vram 24 GB" in manual
     assert "Dedicated GPU (24.00 GB VRAM, 23.50 GB Free)" in manual
     assert "pass --vram" not in manual
+
+
+def test_format_table_plain_is_ascii_only_and_keeps_columns_aligned():
+    quants = [
+        QuantOption("Q8_0", int(40.0 * GIB), ("q8.gguf",)),  # OOM
+        QuantOption("Q6_K", int(10.0 * GIB), ("q6.gguf",)),  # CPU_RAM
+        QuantOption("Q4_K_M", int(4.6 * GIB), ("q4.gguf",)),  # PARTIAL
+        QuantOption("Q2_K", int(1.5 * GIB), ("q2.gguf",)),  # GPU_FULL
+    ]
+    info = _llama3b_info(quants)
+    info.architecture = replace(info.architecture, context_length=2048)
+    rec = recommend_model_fit(
+        "org/Llama-3.2-3B-GGUF",
+        4096,
+        hardware=_gpu(vram=4.0, free=3.6, ram=16.0, available=12.0),
+        info=info,
+    )
+
+    # Default output still includes emoji and arrows.
+    default_text = rec.format_table()
+    assert not default_text.isascii()
+    assert "🧠" in default_text
+
+    # Plain output is strictly ASCII and replaces emoji with aligned ASCII tags.
+    plain_text = rec.format_table(plain=True)
+    assert plain_text.isascii()
+    for tag in ("[GPU]", "[SPLIT]", "[NO]"):
+        assert tag in plain_text
+    assert ">  Q4_K_M" in plain_text
+
+    lines = plain_text.splitlines()
+    header = next(line for line in lines if "QUANT" in line and "QUALITY" in line)
+    quality_col = header.index("QUALITY")
+    speed_col = header.index("SPEED")
+    fit_col = header.index("FIT")
+
+    data_rows = [line for line in lines if any(t in line for t in ("[GPU]", "[SPLIT]", "[CPU]", "[NO]"))]
+    assert len(data_rows) == len(quants)
+    for row in data_rows:
+        # Every row's FIT tag, QUALITY text, and SPEED text start at the exact header column.
+        assert row[fit_col] == "["
+        assert row[quality_col] != " " and row[quality_col - 1] == " "
+        assert row[speed_col] != " " and row[speed_col - 1] == " "
+
+
+def test_fit_cli_plain_flag_and_env_var(monkeypatch, capsys):
+    from omnillm.__main__ import _handle_fit, build_parser
+
+    parser = build_parser()
+    fake_hw = _gpu(vram=8.0, free=7.5, ram=32.0, available=28.0)
+    monkeypatch.setattr("omnillm.core.hardware.detect_hardware", lambda: fake_hw)
+
+    # Compatibility matrix with --plain flag is pure ASCII and keeps QUANT/EST. MEMORY aligned.
+    monkeypatch.delenv("OMNILLM_PLAIN", raising=False)
+    args = parser.parse_args(["fit", "--plain"])
+    _handle_fit(args)
+    matrix_out = capsys.readouterr().out
+    assert matrix_out.isascii()
+    matrix_lines = matrix_out.splitlines()
+    matrix_header = next(line for line in matrix_lines if line.startswith("MODEL"))
+    quant_col = matrix_header.index("QUANT")
+    mem_col = matrix_header.index("EST. MEMORY")
+    matrix_rows = [line for line in matrix_lines if any(t in line for t in ("[GPU]", "[SPLIT]", "[CPU]", "[NO]"))]
+    assert matrix_rows
+    for row in matrix_rows:
+        assert row[quant_col] != " " and row[quant_col - 1] == " "
+        assert row[mem_col] != " " and row[mem_col - 1] == " "
+
+    # Single-model mode via OMNILLM_PLAIN=1 env var is also pure ASCII.
+    monkeypatch.setenv("OMNILLM_PLAIN", "1")
+    args_env = parser.parse_args(["fit", "llama-3.1-8b", "--offline"])
+    _handle_fit(args_env)
+    single_out = capsys.readouterr().out
+    assert single_out.isascii()
+    assert "Model Fit Analysis: llama-3.1-8b" in single_out

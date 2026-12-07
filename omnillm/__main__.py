@@ -1,5 +1,6 @@
 import argparse
 import json
+import os
 import sys
 from collections.abc import Iterator
 from pathlib import Path
@@ -311,11 +312,18 @@ def _serve_allowed_hosts(args: argparse.Namespace) -> list[str] | None:
     return [*LOOPBACK_HOSTS, host]
 
 
+def _fit_plain_mode(args: argparse.Namespace) -> bool:
+    if getattr(args, "plain", False):
+        return True
+    return os.environ.get("OMNILLM_PLAIN", "").strip().lower() in ("1", "true", "yes")
+
+
 def _handle_fit(args: argparse.Namespace, manager: LocalLLMManager | None = None) -> None:
     from omnillm.core.errors import OmniLLMError
     from omnillm.core.fit import alias_snippet, analyze_model_fit, pull_quant, save_alias, select_result
-    from omnillm.core.hardware import QuantFitStatus, suggest_models_for_hardware
+    from omnillm.core.hardware import QuantFitStatus, _plain_status_tag, suggest_models_for_hardware
 
+    plain = _fit_plain_mode(args)
     hardware = _hardware_from_args(args)
 
     if not args.model:
@@ -324,25 +332,39 @@ def _handle_fit(args: argparse.Namespace, manager: LocalLLMManager | None = None
             print(json.dumps({"hardware": hardware.to_dict(), "suggestions": suggestions}, indent=2))
             return
 
-        print("\n".join(hardware.profile_lines()))
-        print("-" * 78)
-        print("\n🚀 Model Compatibility Matrix for Your Machine:")
-        print(f"{'MODEL':<20} {'SIZE':<8} {'FIT TARGET':<34} {'QUANT':<10} {'EST. MEMORY'}")
-        print("-" * 78)
+        width = 84 if plain else 78
+        print("\n".join(hardware.profile_lines(width=width, plain=plain)))
+        print("-" * width)
+        print(
+            "\nModel Compatibility Matrix for Your Machine:"
+            if plain
+            else "\n🚀 Model Compatibility Matrix for Your Machine:"
+        )
+        fit_width = 40 if plain else 34
+        print(f"{'MODEL':<20} {'SIZE':<8} {'FIT TARGET':<{fit_width}} {'QUANT':<10} {'EST. MEMORY'}")
+        print("-" * width)
         for s in suggestions:
             target_str = str(s["target"])
             if target_str == QuantFitStatus.PARTIAL.value:
                 target_str = f"GPU+CPU ({s['n_gpu_layers']} layers on GPU)"
-            icon = (
-                "✅"
-                if s["target"] in (QuantFitStatus.GPU_FULL.value, QuantFitStatus.METAL_UNIFIED.value)
-                else ("⚠️" if s["can_fit"] else "❌")
-            )
+            if plain:
+                tag = _plain_status_tag(QuantFitStatus(s["target"]))
+                fit_cell = f"{tag:<7} {target_str:<32}"
+            else:
+                icon = (
+                    "✅"
+                    if s["target"] in (QuantFitStatus.GPU_FULL.value, QuantFitStatus.METAL_UNIFIED.value)
+                    else ("⚠️" if s["can_fit"] else "❌")
+                )
+                fit_cell = f"{icon + ' ' + target_str:<34}"
             print(
-                f"{s['model']:<20} {s['params']:<8} {icon + ' ' + target_str:<34} {s['recommended_quant'] or 'N/A':<10} {s['required_gb']:.2f} GB"
+                f"{s['model']:<20} {s['params']:<8} {fit_cell} {s['recommended_quant'] or 'N/A':<10} {s['required_gb']:.2f} GB"
             )
-        print("-" * 78)
-        print("\n💡 Tip: Run 'omnillm fit <model>' with a Hugging Face repo (e.g. unsloth/Qwen3-8B-GGUF), an installed")
+        print("-" * width)
+        tip_prefix = "Tip:" if plain else "💡 Tip:"
+        print(
+            f"\n{tip_prefix} Run 'omnillm fit <model>' with a Hugging Face repo (e.g. unsloth/Qwen3-8B-GGUF), an installed"
+        )
         print("   Ollama model, a config alias, or a .gguf file for an exact per-quant breakdown.")
         return
 
@@ -357,30 +379,34 @@ def _handle_fit(args: argparse.Namespace, manager: LocalLLMManager | None = None
             param_count_b=args.params,
         )
     except (OmniLLMError, ValueError) as error:
-        print(f"❌ {error}", file=sys.stderr)
+        print(f"{'Error: ' if plain else '❌ '}{error}", file=sys.stderr)
         sys.exit(1)
 
     pull = getattr(args, "pull", False)
     quant = getattr(args, "quant", None)
     alias_name = getattr(args, "save_alias", None)
     if not args.json:
-        print("\n" + rec.format_table() + "\n")
+        print("\n" + rec.format_table(plain=plain) + "\n")
     if alias_name and not pull:
         try:
             result = select_result(rec, quant)
             saved = save_alias(rec, result, alias_name, _alias_config_path(args))
         except (OmniLLMError, ValueError) as error:
-            print(f"❌ {error}", file=sys.stderr)
+            print(f"{'Error: ' if plain else '❌ '}{error}", file=sys.stderr)
             sys.exit(1)
-        print(f"✅ Saved alias '{alias_name}' ({result.quant}) to {_display_path(saved)}. It downloads on first use:")
+        ok_prefix = "" if plain else "✅ "
+        print(
+            f"{ok_prefix}Saved alias '{alias_name}' ({result.quant}) to {_display_path(saved)}. It downloads on first use:"
+        )
         print(f'   omnillm run --model {alias_name} "Hello!"')
         return
     if not pull:
         if args.json:
             print(json.dumps(rec.to_dict(), indent=2))
         elif rec.source == "huggingface-gguf" and rec.recommended is not None:
+            dl_prefix = "" if plain else "⬇️  "
             print(
-                f"⬇️  Download it with: omnillm fit {args.model} --pull --save-alias <name>"
+                f"{dl_prefix}Download it with: omnillm fit {args.model} --pull --save-alias <name>"
                 + (f" --context {rec.context_length}" if args.context else "")
             )
         return
@@ -858,6 +884,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Save the recommended (or --quant) GGUF as an alias in your omnillm.toml (Hugging Face repos)",
     )
     fit_p.add_argument("--params", type=float, help="Explicit parameter count in billions (overrides auto-detection)")
+    fit_p.add_argument(
+        "--plain",
+        action="store_true",
+        help="Plain ASCII output without emoji for aligned columns (also enabled by OMNILLM_PLAIN=1)",
+    )
     fit_p.add_argument("--json", action="store_true", help="Output raw JSON analysis")
 
     # 8. Pick (fit + eval + bench on the models you have)
