@@ -82,7 +82,7 @@ KNOWN_MODEL_SIZES: dict[str, float] = {
 
 _USABLE_RAM_FRACTION = 0.95
 _TOTAL_RAM_FRACTION = 0.85
-_MANUAL_FREE_VRAM_FRACTION = 0.95  # --vram: what nvidia-smi typically reports free on an idle card
+_MANUAL_RESERVED_VRAM_GB = 0.5  # --vram: what the driver and desktop hold (a GTX 1650 shows 3.6 of 4 GB free)
 _METAL_FRACTION = 0.75  # macOS GPU working-set limit for unified memory (default ~2/3-3/4 of RAM)
 _MAX_RECOMMENDED_GPU_BPW = 8.5  # beyond Q8_0 quality gains are negligible for the memory/speed cost
 _MAX_RECOMMENDED_OFFLOAD_BPW = 4.9  # Q4_K_M: the usual sweet spot when weights spill to system RAM
@@ -282,7 +282,7 @@ def override_hardware(
 
     For GPUs that detection misses (AMD, Intel) and for hardware you don't have ("would this run on a 24 GB card?").
 
-    - `vram_gb`: one dedicated GPU with this much VRAM, 95% of it free (the driver and desktop hold the rest).
+    - `vram_gb`: one dedicated GPU with this much VRAM, all free but 0.5 GB (held by the driver and desktop).
       0 means no GPU (CPU only).
     - `ram_gb`: system RAM. 85% of it counts as available, as on a machine with nothing else running.
     - `unified`: Apple Silicon, where the GPU shares system RAM (so `vram_gb` doesn't apply).
@@ -306,7 +306,7 @@ def override_hardware(
         hw.gpu_count = 1 if vram_gb > 0 else 0
         hw.gpu_name = "Dedicated GPU" if vram_gb > 0 else None
         hw.total_vram_gb = round(vram_gb, 2)
-        hw.free_vram_gb = round(vram_gb * _MANUAL_FREE_VRAM_FRACTION, 2)
+        hw.free_vram_gb = round(max(vram_gb - _MANUAL_RESERVED_VRAM_GB, 0.0), 2)
         manual.append(f"--vram {vram_gb:g} GB")
     if unified:
         hw.has_cuda, hw.gpu_count = False, 0

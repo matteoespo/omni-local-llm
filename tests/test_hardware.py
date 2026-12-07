@@ -332,10 +332,10 @@ def test_override_hardware_without_flags_returns_the_detected_profile():
     assert override_hardware(_CPU_BOX) is _CPU_BOX
 
 
-def test_override_vram_plans_for_a_dedicated_gpu_with_95_percent_free():
+def test_override_vram_plans_for_a_dedicated_gpu_with_all_but_half_a_gb_free():
     hw = override_hardware(_CPU_BOX, vram_gb=24)
 
-    assert (hw.has_cuda, hw.gpu_count, hw.total_vram_gb, hw.free_vram_gb) == (True, 1, 24.0, 22.8)
+    assert (hw.has_cuda, hw.gpu_count, hw.total_vram_gb, hw.free_vram_gb) == (True, 1, 24.0, 23.5)
     assert hw.manual == ("--vram 24 GB",) and _CPU_BOX.manual == () and not _CPU_BOX.has_cuda  # a copy
     assert plan_placement(13.0, 1.0, 0.5, 32, hw).status == QuantFitStatus.GPU_FULL
     assert plan_placement(13.0, 1.0, 0.5, 32, _CPU_BOX).status == QuantFitStatus.CPU_RAM
@@ -396,5 +396,5 @@ def test_profile_lines_mark_manual_memory_and_hint_at_vram_when_no_gpu_is_found(
 
     manual = "\n".join(override_hardware(_CPU_BOX, vram_gb=24, ram_gb=64).profile_lines())
     assert "memory set manually" in manual and "Set by hand:  --ram 64 GB, --vram 24 GB" in manual
-    assert "Dedicated GPU (24.00 GB VRAM, 22.80 GB Free)" in manual
+    assert "Dedicated GPU (24.00 GB VRAM, 23.50 GB Free)" in manual
     assert "pass --vram" not in manual

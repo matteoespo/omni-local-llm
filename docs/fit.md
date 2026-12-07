@@ -52,7 +52,7 @@ omnillm fit unsloth/Qwen3-30B-A3B-GGUF --unified --ram 32 # ...on a 32 GB Mac?
 omnillm fit unsloth/Qwen3-8B-GGUF --vram 0                # CPU only, even with a GPU
 ```
 
-`--vram GB` plans for one dedicated GPU with that much memory, 95% of it free (the driver and desktop hold the rest). `--ram GB` replaces the system RAM, counting 85% of it as available. `--unified` plans for Apple Silicon, where the GPU can use about 75% of `--ram`. The hardware header says which values were set by hand, and `--json` lists them under `hardware.manual`. [`pick`](pick.md) takes the same flags.
+`--vram GB` plans for one dedicated GPU with that much memory, all of it free but 0.5 GB (what the driver and desktop typically hold). `--ram GB` replaces the system RAM, counting 85% of it as available. `--unified` plans for Apple Silicon, where the GPU can use about 75% of `--ram`. The hardware header says which values were set by hand, and `--json` lists them under `hardware.manual`. [`pick`](pick.md) takes the same flags.
 
 `--pull` downloads the recommended quant (or `--quant Q5_K_M`) into the Hugging Face cache that the llama.cpp backend uses. `--save-alias NAME` writes it to your `omnillm.toml` (the config in effect, else `./omnillm.toml`), so `omnillm run --model NAME` works right away. Without `--save-alias`, it prints a ready-to-paste alias:
 
