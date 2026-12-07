@@ -1,10 +1,13 @@
 name: Release Drafter
 
-# Only on pushes to main: GitHub blocks pull_request_target in public repos by default, and the draft
-# only changes when something is merged anyway.
+# Pushes to main update the draft; pull requests get labels from the autolabeler in .github/release-drafter.yml.
+# Not pull_request_target (GitHub blocks it in public repos by default), so only pull requests from this
+# repository's own branches can be labeled: forks and Dependabot get a read-only token and skip the job.
 on:
   push:
     branches: [main]
+  pull_request:
+    types: [opened, reopened, synchronize]
 
 permissions:
   contents: write
@@ -12,6 +15,7 @@ permissions:
 
 jobs:
   update-release-draft:
+    if: github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
     runs-on: ubuntu-latest
     steps:
       - uses: release-drafter/release-drafter@v6

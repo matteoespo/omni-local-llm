@@ -1,9 +1,9 @@
 name: Auto-label PRs
 
-# Needs an Actions policy that allows pull_request_target (Settings > Actions > Policies): GitHub blocks it in
-# public repos by default. It's safe here: the job never checks out or runs code from the pull request.
+# Not pull_request_target (GitHub blocks it in public repos by default), so only pull requests from this
+# repository's own branches can be labeled: forks and Dependabot get a read-only token and skip the job.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened]
 
 permissions:
@@ -12,6 +12,7 @@ permissions:
 
 jobs:
   label:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/labeler@v6
