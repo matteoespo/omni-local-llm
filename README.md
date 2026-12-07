@@ -104,6 +104,7 @@ Also streaming (sync and async), chat sessions with context-window pruning, visi
 ### 4. Benchmarks, evals and `pick` on your machine
 
 ```bash
+omnillm pick --suite starter                         # try it: rank your installed models on 6 built-in tasks
 omnillm pick --suite my_tasks.jsonl                  # which installed model is best for *your* tasks?
 omnillm pick --suite my_tasks.jsonl --suggest --pull --disk-budget 20GB   # ...or worth downloading?
 omnillm bench --targets coder,ollama/llama3.2:3b     # time to first token, tokens/sec

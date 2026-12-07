@@ -361,3 +361,18 @@ def test_benchmark_counts_a_thinking_models_reasoning_tokens(monkeypatch: pytest
     run = suite.results[0].runs[0]
     assert run.ttft_ms == pytest.approx(50.0)  # the first reasoning token, not the answer 1 s later
     assert run.completion_tokens == 21 and run.tokens_per_second == pytest.approx(20.0)
+
+
+def test_builtin_starter_suite_loads_by_name_unless_a_file_has_that_name(tmp_path: Path, monkeypatch):
+    from omnillm.harness.eval import BUILTIN_SUITES, suite_path
+
+    cases = EvalHarness.load_jsonl_suite("starter")
+    assert "starter" in BUILTIN_SUITES and suite_path("starter").is_file()
+    assert [c.name for c in cases] == [
+        "capital", "arithmetic", "extract-invoice", "classify-sentiment", "regex-python", "weather-tool",
+    ]  # fmt: skip
+    assert cases[5].expected_tool_call == "get_weather" and cases[2].expected_json is not None
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "starter").write_text('{"name": "mine", "prompt": "hi"}\n')
+    assert [c.name for c in EvalHarness.load_jsonl_suite("starter")] == ["mine"]

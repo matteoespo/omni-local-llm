@@ -3,11 +3,12 @@
 `omnillm fit` answers "**can** this model run here?". `omnillm pick` answers "**which** of the models I have is best for **my** tasks?", and, with `--suggest`, "**which models should I download?**". It runs your own prompts on every candidate and measures quality, speed and memory on your hardware.
 
 ```bash
-omnillm pick --suite docs/examples/tasks.jsonl
+omnillm pick --suite starter          # 6 built-in tasks, to try it
+omnillm pick --suite my_tasks.jsonl   # your own tasks: that's where it pays off
 ```
 
 ```
-Candidates (GTX 1650 4 GB, 15 GB RAM, context 4,096), suite: tasks.jsonl (6 cases)
+Candidates (GTX 1650 4 GB, 15 GB RAM, context 4,096), suite: starter (6 cases)
 
   MODEL                   QUANT  PLACEMENT       MEMORY PASS PER TASK  TTFT TOK/S
   ollama/qwen2.5:7b       Q4_K_M GPU+CPU (17/28) 5.1 GB  6/6    1.4 s 86 ms  14.1 ★ best quality
@@ -25,7 +26,7 @@ Not measured:
 Recommended (balanced): ollama/llama3.2:3b. 5/6 is within the tie margin (±1) of the best (ollama/qwen2.5:7b, 6/6), and it is 3.5× faster.
 Pass counts within 1 of each other are within the noise of a 6-case suite. PER TASK, the speed used for ranking, is the median time to answer a case; TTFT and TOK/S come from the benchmark. Memory is the fit estimate (~ when the file size is estimated).
 ```
-*(Real output on a GTX 1650 with Ollama and the 6-case example suite. qwen3:4b scores 6/6 too, but it reasons before answering: 12.6 s per task.)*
+*(Real output on a GTX 1650 with Ollama and the built-in `starter` suite. qwen3:4b scores 6/6 too, but it reasons before answering: 12.6 s per task.)*
 
 Measuring never downloads anything: every request is sent with `local_files_only`, so a model that isn't installed shows up as "not downloaded". Downloads happen only in the explicit [`--suggest --pull`](#suggesting-models-to-download) step.
 
@@ -92,7 +93,7 @@ omnillm chat --model best
 
 | Flag | Default | |
 |---|---|---|
-| `--suite PATH` | (required) | JSONL test cases ([format](harness.md#jsonl-suites)). [`docs/examples/tasks.jsonl`](examples/tasks.jsonl) is a small mixed example |
+| `--suite PATH` | (required) | JSONL test cases ([format](harness.md#jsonl-suites)), or `starter`: [6 built-in mixed tasks](../omnillm/harness/suites/starter.jsonl) (facts, arithmetic, JSON extraction, classification, a regex, a tool call). A good template for your own |
 | `--models A,B,...` | aliases + installed Ollama models | Candidates: aliases or `backend/model` refs |
 | `--prefer` | `balanced` | `quality`, `balanced` or `speed` |
 | `--context N` | 4096 | Context every candidate runs with (and `fit` checks) |

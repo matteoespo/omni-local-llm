@@ -45,7 +45,8 @@ omnillm fit unsloth/Qwen3-32B-GGUF --vram 24 --ram 64     # AMD/Intel GPU, or ha
 omnillm fit unsloth/Qwen3-30B-A3B-GGUF --unified --ram 32 # a 32 GB Mac
 
 # 8. Pick the best installed model for your own tasks (fit + eval suite + benchmark)
-omnillm pick --suite docs/examples/tasks.jsonl --dry-run  # which candidates fit, measure nothing
+omnillm pick --suite starter --dry-run                   # which candidates fit, measure nothing
+omnillm pick --suite starter                             # rank installed models on 6 built-in tasks
 omnillm pick --suite my_tasks.jsonl --prefer quality --save-alias best
 omnillm pick --suite my_tasks.jsonl --models coder,ollama/qwen2.5:7b --context 8192 --json
 omnillm pick --suite my_tasks.jsonl --suggest            # models worth downloading, with sizes (preview)

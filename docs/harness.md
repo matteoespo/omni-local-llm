@@ -59,7 +59,7 @@ results.print_table()
 
 ### JSONL suites
 
-`omnillm eval --model coder --suite my_tasks.jsonl` (or `EvalHarness.load_jsonl_suite(path)`) reads one test case per line. Every check that's set must pass:
+`omnillm eval --model coder --suite my_tasks.jsonl` (or `EvalHarness.load_jsonl_suite(path)`) reads one test case per line. `--suite starter` loads a [built-in 6-task suite](../omnillm/harness/suites/starter.jsonl) that shows every kind of check. Every check that's set must pass:
 
 | Key | Check |
 |---|---|

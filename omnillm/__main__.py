@@ -3,7 +3,7 @@ import json
 import sys
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 from omnillm import ChatResponse, LocalLLMManager
 from omnillm.core.config import ConfigError
@@ -203,8 +203,7 @@ def _handle_eval(args: argparse.Namespace, manager: LocalLLMManager) -> None:
         try:
             test_cases = eval_harness.load_jsonl_suite(args.suite)
         except (OSError, ValueError, ImportError) as error:
-            print(f"❌ Cannot load suite: {error}", file=sys.stderr)
-            sys.exit(2)
+            _suite_error(error)
     else:
         # Default built-in reasoning & instruction following test suite
         test_cases = [
@@ -518,6 +517,12 @@ def _print_pick_plan(
         print("Nothing to suggest: every catalog model that runs well here is installed already, or none fits.")
 
 
+def _suite_error(error: Exception) -> NoReturn:
+    hint = " (or try the built-in one: --suite starter)" if isinstance(error, FileNotFoundError) else ""
+    print(f"❌ Cannot load suite: {error}{hint}", file=sys.stderr)
+    sys.exit(2)
+
+
 def _handle_pick(args: argparse.Namespace, manager: LocalLLMManager) -> None:
     from omnillm.core.errors import OmniLLMError
     from omnillm.harness.pick import PickHarness, limit_candidates, pick_alias_table, save_pick_alias
@@ -535,8 +540,7 @@ def _handle_pick(args: argparse.Namespace, manager: LocalLLMManager) -> None:
     try:
         test_cases = EvalHarness.load_jsonl_suite(args.suite)
     except (OSError, ValueError, ImportError) as error:
-        print(f"❌ Cannot load suite: {error}", file=sys.stderr)
-        sys.exit(2)
+        _suite_error(error)
     if not test_cases:
         print(f"❌ Suite {args.suite} has no test cases.", file=sys.stderr)
         sys.exit(2)
@@ -791,7 +795,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     eval_p.add_argument("--backend", default=None, help=backend_help)
     eval_p.add_argument("--model", required=True, help=model_help)
-    eval_p.add_argument("--suite", help="Path to JSONL evaluation test suite file")
+    eval_p.add_argument("--suite", help="JSONL test suite (format: docs/harness.md), or 'starter' for a built-in one")
     eval_p.add_argument("--needle", action="store_true", help="Run Needle-In-A-Haystack context evaluation")
     eval_p.add_argument("--secret-code", default="BLUE-TITAN-42", help="Secret needle password")
     eval_p.add_argument("--depths", default="0,25,50,75,100", help="Comma-separated depths for needle test")
@@ -862,7 +866,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Find which installed model is best for your own tasks (fit + eval + benchmark)",
         parents=[common, memory],
     )
-    pick_p.add_argument("--suite", required=True, help="JSONL suite of your tasks (format: docs/harness.md)")
+    pick_p.add_argument(
+        "--suite",
+        required=True,
+        help="JSONL suite of your tasks (format: docs/harness.md), or 'starter': 6 built-in mixed tasks to try it",
+    )
     pick_p.add_argument(
         "--models",
         help="Comma-separated candidates: aliases or 'backend/model' refs "

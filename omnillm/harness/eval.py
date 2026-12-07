@@ -3,11 +3,26 @@ import re
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from importlib.resources import files
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from omnillm.core.manager import LocalLLMManager
 from omnillm.core.types import ChatResponse
+
+#: Suites shipped with the package, loadable by name (`--suite starter`). A file with the same name wins.
+BUILTIN_SUITES: dict[str, str] = {
+    "starter": "6 mixed tasks: facts, arithmetic, JSON extraction, classification, a regex, a tool call",
+}
+
+
+def suite_path(name_or_path: str | Path) -> Path:
+    """The file to load for `--suite`: the path as given, or a built-in suite's file when no such path exists."""
+    path = Path(name_or_path)
+    if not path.exists() and str(name_or_path) in BUILTIN_SUITES:
+        return Path(str(files("omnillm.harness") / "suites" / f"{name_or_path}.jsonl"))
+    return path
+
 
 if TYPE_CHECKING:
     from pydantic import BaseModel  # only for type hints: pydantic is not a core dependency
@@ -361,9 +376,9 @@ class EvalHarness:
 
     @staticmethod
     def load_jsonl_suite(file_path: str | Path) -> list[EvalTestCase]:
-        """Loads evaluation test cases from a JSONL file."""
+        """Loads evaluation test cases from a JSONL file, or a built-in suite by name (see `BUILTIN_SUITES`)."""
         cases: list[EvalTestCase] = []
-        path = Path(file_path)
+        path = suite_path(file_path)
         with path.open("r", encoding="utf-8") as f:
             for number, line in enumerate(f, start=1):
                 if not line.strip():

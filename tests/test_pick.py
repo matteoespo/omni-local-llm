@@ -414,6 +414,21 @@ def test_cli_pick_plans_with_manual_memory(
     assert "will run" in out and "doesn't fit" not in out  # 70B doesn't fit the detected 4 GB GPU + 16 GB RAM
 
 
+def test_cli_pick_runs_the_builtin_starter_suite(
+    clock: Clock, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    manager, _ = fake_manager(clock)
+    monkeypatch.chdir(tmp_path)
+
+    run_cli(monkeypatch, manager, "pick", "--suite", "starter", "--dry-run")
+    out, _ = capsys.readouterr()
+    assert "on 6 case(s)" in out
+
+    with pytest.raises(SystemExit) as exit_info:
+        run_cli(monkeypatch, manager, "pick", "--suite", "my_tasks.jsonl")
+    assert exit_info.value.code == 2 and "try the built-in one: --suite starter" in capsys.readouterr().err
+
+
 def test_cli_pick_errors(
     clock: Clock, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ):
