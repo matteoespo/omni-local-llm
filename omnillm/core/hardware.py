@@ -4,7 +4,7 @@ import re
 import shutil
 import subprocess
 import sys
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from enum import StrEnum
 from typing import Any
 
@@ -82,6 +82,7 @@ KNOWN_MODEL_SIZES: dict[str, float] = {
 
 _USABLE_RAM_FRACTION = 0.95
 _TOTAL_RAM_FRACTION = 0.85
+_MANUAL_FREE_VRAM_FRACTION = 0.95  # --vram: what nvidia-smi typically reports free on an idle card
 _METAL_FRACTION = 0.75  # macOS GPU working-set limit for unified memory (default ~2/3-3/4 of RAM)
 _MAX_RECOMMENDED_GPU_BPW = 8.5  # beyond Q8_0 quality gains are negligible for the memory/speed cost
 _MAX_RECOMMENDED_OFFLOAD_BPW = 4.9  # Q4_K_M: the usual sweet spot when weights spill to system RAM
@@ -102,6 +103,8 @@ class HardwareProfile:
     free_vram_gb: float = 0.0
     is_apple_silicon: bool = False
     has_cuda: bool = False
+    #: Memory the user stated instead of detected (`override_hardware`), e.g. ("--vram 24 GB",).
+    manual: tuple[str, ...] = ()
 
     def primary_memory_pool_gb(self) -> float:
         """Returns the primary memory pool (in GB) available for model acceleration."""
@@ -113,6 +116,26 @@ class HardwareProfile:
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
+
+    def profile_lines(self, width: int = 78) -> list[str]:
+        """The hardware header `fit` prints, marking memory the user set by hand."""
+        title = "🖥️  Hardware Profile (memory set manually)" if self.manual else "🖥️  Detected Hardware Profile"
+        lines = [title, "-" * width]
+        lines.append(f"OS:           {self.os_name} {self.os_release} ({self.architecture}, {self.cpu_count} CPUs)")
+        lines.append(f"System RAM:   {self.total_ram_gb:.2f} GB Total ({self.available_ram_gb:.2f} GB Available)")
+        if self.has_cuda and self.gpu_name:
+            lines.append(
+                f"GPU:          {self.gpu_name} ({self.total_vram_gb:.2f} GB VRAM, {self.free_vram_gb:.2f} GB Free)"
+            )
+        elif self.is_apple_silicon:
+            lines.append(f"GPU:          {self.gpu_name or 'Apple Silicon Metal'} (Unified Memory)")
+        elif self.manual:
+            lines.append("Accelerator:  CPU Only")
+        else:
+            lines.append("Accelerator:  CPU Only (no NVIDIA or Apple GPU detected; AMD or Intel GPU? pass --vram GB)")
+        if self.manual:
+            lines.append(f"Set by hand:  {', '.join(self.manual)}")
+        return lines
 
     def summary(self) -> str:
         parts = [
@@ -246,6 +269,55 @@ def detect_hardware() -> HardwareProfile:
         is_apple_silicon=is_apple_silicon,
         has_cuda=has_cuda,
     )
+
+
+def override_hardware(
+    hardware: HardwareProfile,
+    *,
+    vram_gb: float | None = None,
+    ram_gb: float | None = None,
+    unified: bool = False,
+) -> HardwareProfile:
+    """Returns a copy of `hardware` with the memory the user states in place of what was detected.
+
+    For GPUs that detection misses (AMD, Intel) and for hardware you don't have ("would this run on a 24 GB card?").
+
+    - `vram_gb`: one dedicated GPU with this much VRAM, 95% of it free (the driver and desktop hold the rest).
+      0 means no GPU (CPU only).
+    - `ram_gb`: system RAM. 85% of it counts as available, as on a machine with nothing else running.
+    - `unified`: Apple Silicon, where the GPU shares system RAM (so `vram_gb` doesn't apply).
+    """
+    if vram_gb is None and ram_gb is None and not unified:
+        return hardware
+    if unified and vram_gb is not None:
+        raise ValueError("Unified memory is shared with system RAM: give --ram instead of --vram.")
+    if (vram_gb is not None and vram_gb < 0) or (ram_gb is not None and ram_gb <= 0):
+        raise ValueError("Memory sizes must be positive (--vram 0 means no GPU).")
+
+    hw = replace(hardware)
+    manual: list[str] = []
+    if ram_gb is not None:
+        hw.total_ram_gb = round(ram_gb, 2)
+        hw.available_ram_gb = round(ram_gb * _TOTAL_RAM_FRACTION, 2)
+        manual.append(f"--ram {ram_gb:g} GB")
+    if vram_gb is not None:
+        hw.is_apple_silicon = False
+        hw.has_cuda = vram_gb > 0
+        hw.gpu_count = 1 if vram_gb > 0 else 0
+        hw.gpu_name = "Dedicated GPU" if vram_gb > 0 else None
+        hw.total_vram_gb = round(vram_gb, 2)
+        hw.free_vram_gb = round(vram_gb * _MANUAL_FREE_VRAM_FRACTION, 2)
+        manual.append(f"--vram {vram_gb:g} GB")
+    if unified:
+        hw.has_cuda, hw.gpu_count = False, 0
+        if not hw.is_apple_silicon:
+            hw.is_apple_silicon, hw.gpu_name = True, "Apple Silicon"
+        manual.append("--unified")
+    if hw.is_apple_silicon:
+        hw.total_vram_gb = round(hw.total_ram_gb * _METAL_FRACTION, 2)
+        hw.free_vram_gb = round(hw.available_ram_gb * _METAL_FRACTION, 2)
+    hw.manual = (*hardware.manual, *manual)
+    return hw
 
 
 def parse_model_parameter_count(model_name: str) -> float | None:
@@ -446,16 +518,7 @@ class FitRecommendation:
         }
 
     def format_table(self) -> str:
-        hw = self.hardware
-        lines = ["🖥️  Detected Hardware Profile", "-" * 100]
-        lines.append(f"OS:           {hw.os_name} {hw.os_release} ({hw.architecture}, {hw.cpu_count} CPUs)")
-        lines.append(f"System RAM:   {hw.total_ram_gb:.2f} GB Total ({hw.available_ram_gb:.2f} GB Available)")
-        if hw.has_cuda and hw.gpu_name:
-            lines.append(f"GPU:          {hw.gpu_name} ({hw.total_vram_gb:.2f} GB VRAM, {hw.free_vram_gb:.2f} GB Free)")
-        elif hw.is_apple_silicon:
-            lines.append(f"GPU:          {hw.gpu_name or 'Apple Silicon Metal'} (Unified Memory)")
-        else:
-            lines.append("Accelerator:  CPU Only (No dedicated GPU detected)")
+        lines = self.hardware.profile_lines(width=100)
         lines.append("")
         arch = self.architecture.describe() if self.architecture else f"~{self.param_count_b:.1f}B params"
         lines.append(f"🧠 Model Fit Analysis: {self.model_name}")

@@ -319,3 +319,82 @@ def test_moe_note_when_offloading():
     assert rec.best_target == QuantFitStatus.PARTIAL
     assert any("MoE model" in n and "--n-cpu-moe" in n for n in rec.notes)
     assert rec.results[0].speed_description == "Good (MoE)"
+
+
+# ---------------------------------------------------------------- manual memory (--vram / --ram / --unified)
+
+from omnillm.core.hardware import override_hardware  # noqa: E402
+
+_CPU_BOX = HardwareProfile("Linux", "6.8", "x86_64", 8, 32.0, 30.0)  # e.g. an AMD GPU that nvidia-smi can't see
+
+
+def test_override_hardware_without_flags_returns_the_detected_profile():
+    assert override_hardware(_CPU_BOX) is _CPU_BOX
+
+
+def test_override_vram_plans_for_a_dedicated_gpu_with_95_percent_free():
+    hw = override_hardware(_CPU_BOX, vram_gb=24)
+
+    assert (hw.has_cuda, hw.gpu_count, hw.total_vram_gb, hw.free_vram_gb) == (True, 1, 24.0, 22.8)
+    assert hw.manual == ("--vram 24 GB",) and _CPU_BOX.manual == () and not _CPU_BOX.has_cuda  # a copy
+    assert plan_placement(13.0, 1.0, 0.5, 32, hw).status == QuantFitStatus.GPU_FULL
+    assert plan_placement(13.0, 1.0, 0.5, 32, _CPU_BOX).status == QuantFitStatus.CPU_RAM
+
+
+def test_override_vram_zero_means_cpu_only_and_replaces_a_detected_gpu():
+    hw = override_hardware(_gpu(vram=8.0, free=7.0), vram_gb=0)
+
+    assert (hw.has_cuda, hw.gpu_count, hw.gpu_name, hw.total_vram_gb) == (False, 0, None, 0.0)
+    assert plan_placement(2.0, 0.5, 0.5, 28, hw).status == QuantFitStatus.CPU_RAM
+
+
+def test_override_ram_counts_85_percent_as_available_and_keeps_the_detected_gpu():
+    hw = override_hardware(_gpu(vram=4.0, free=3.6), ram_gb=64)
+
+    assert (hw.total_ram_gb, hw.available_ram_gb) == (64.0, 54.4)
+    assert (hw.has_cuda, hw.free_vram_gb) == (True, 3.6)
+    assert hw.manual == ("--ram 64 GB",)
+
+
+def test_override_unified_plans_for_a_mac_with_that_much_ram():
+    hw = override_hardware(_CPU_BOX, ram_gb=64, unified=True)
+
+    assert hw.is_apple_silicon and not hw.has_cuda
+    assert hw.total_vram_gb == pytest.approx(64 * 0.75)
+    assert plan_placement(40.0, 2.0, 1.0, 80, hw).status == QuantFitStatus.METAL_UNIFIED
+    assert plan_placement(50.0, 2.0, 1.0, 80, hw).status == QuantFitStatus.CPU_RAM  # over 48 GB, under 54.4
+    assert plan_placement(60.0, 2.0, 1.0, 80, hw).status == QuantFitStatus.OOM
+    assert hw.manual == ("--ram 64 GB", "--unified")
+
+
+def test_override_ram_on_a_mac_resizes_its_unified_memory():
+    mac = HardwareProfile("Darwin", "23", "arm64", 12, 16.0, 10.0, is_apple_silicon=True, total_vram_gb=12.0)
+    hw = override_hardware(mac, ram_gb=128)
+
+    assert hw.is_apple_silicon and hw.total_vram_gb == 96.0
+
+
+def test_override_vram_on_a_mac_plans_for_a_dedicated_gpu_instead():
+    mac = HardwareProfile("Darwin", "23", "arm64", 12, 16.0, 10.0, is_apple_silicon=True, total_vram_gb=12.0)
+    hw = override_hardware(mac, vram_gb=24)
+
+    assert hw.has_cuda and not hw.is_apple_silicon
+
+
+def test_override_hardware_rejects_unified_with_vram_and_bad_sizes():
+    with pytest.raises(ValueError, match="give --ram instead of --vram"):
+        override_hardware(_CPU_BOX, vram_gb=24, unified=True)
+    with pytest.raises(ValueError, match="positive"):
+        override_hardware(_CPU_BOX, ram_gb=0)
+    with pytest.raises(ValueError, match="positive"):
+        override_hardware(_CPU_BOX, vram_gb=-1)
+
+
+def test_profile_lines_mark_manual_memory_and_hint_at_vram_when_no_gpu_is_found():
+    detected = "\n".join(_CPU_BOX.profile_lines())
+    assert "Detected Hardware Profile" in detected and "pass --vram GB" in detected
+
+    manual = "\n".join(override_hardware(_CPU_BOX, vram_gb=24, ram_gb=64).profile_lines())
+    assert "memory set manually" in manual and "Set by hand:  --ram 64 GB, --vram 24 GB" in manual
+    assert "Dedicated GPU (24.00 GB VRAM, 22.80 GB Free)" in manual
+    assert "pass --vram" not in manual

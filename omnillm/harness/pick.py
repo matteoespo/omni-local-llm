@@ -282,11 +282,12 @@ def choose(
 
 
 def _hardware_label(hardware: HardwareProfile) -> str:
+    manual = ", set manually" if hardware.manual else ""
     if hardware.has_cuda and hardware.gpu_name:
-        return f"{hardware.gpu_name} {hardware.total_vram_gb:.0f} GB, {hardware.total_ram_gb:.0f} GB RAM"
+        return f"{hardware.gpu_name} {hardware.total_vram_gb:.0f} GB, {hardware.total_ram_gb:.0f} GB RAM{manual}"
     if hardware.is_apple_silicon:
-        return f"{hardware.gpu_name or 'Apple Silicon'}, {hardware.total_ram_gb:.0f} GB unified memory"
-    return f"CPU only, {hardware.total_ram_gb:.0f} GB RAM"
+        return f"{hardware.gpu_name or 'Apple Silicon'}, {hardware.total_ram_gb:.0f} GB unified memory{manual}"
+    return f"CPU only, {hardware.total_ram_gb:.0f} GB RAM{manual}"
 
 
 def _format_seconds(seconds: float) -> str:

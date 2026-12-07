@@ -7,6 +7,7 @@ from typing import Any
 
 from omnillm import ChatResponse, LocalLLMManager
 from omnillm.core.config import ConfigError
+from omnillm.core.hardware import HardwareProfile
 from omnillm.harness.benchmark import BenchmarkHarness, BenchmarkTarget
 from omnillm.harness.eval import EvalHarness, EvalTestCase
 from omnillm.harness.needle import NeedleHarness
@@ -314,9 +315,9 @@ def _serve_allowed_hosts(args: argparse.Namespace) -> list[str] | None:
 def _handle_fit(args: argparse.Namespace, manager: LocalLLMManager | None = None) -> None:
     from omnillm.core.errors import OmniLLMError
     from omnillm.core.fit import alias_snippet, analyze_model_fit, pull_quant, save_alias, select_result
-    from omnillm.core.hardware import QuantFitStatus, detect_hardware, suggest_models_for_hardware
+    from omnillm.core.hardware import QuantFitStatus, suggest_models_for_hardware
 
-    hardware = detect_hardware()
+    hardware = _hardware_from_args(args)
 
     if not args.model:
         suggestions = suggest_models_for_hardware(hardware)
@@ -324,20 +325,7 @@ def _handle_fit(args: argparse.Namespace, manager: LocalLLMManager | None = None
             print(json.dumps({"hardware": hardware.to_dict(), "suggestions": suggestions}, indent=2))
             return
 
-        print("🖥️  Detected Hardware Profile")
-        print("-" * 78)
-        print(
-            f"OS:           {hardware.os_name} {hardware.os_release} ({hardware.architecture}, {hardware.cpu_count} CPUs)"
-        )
-        print(f"System RAM:   {hardware.total_ram_gb:.2f} GB Total ({hardware.available_ram_gb:.2f} GB Available)")
-        if hardware.has_cuda and hardware.gpu_name:
-            print(
-                f"GPU:          {hardware.gpu_name} ({hardware.total_vram_gb:.2f} GB VRAM, {hardware.free_vram_gb:.2f} GB Free)"
-            )
-        elif hardware.is_apple_silicon:
-            print(f"GPU:          {hardware.gpu_name or 'Apple Silicon Metal'} (Unified Memory Architecture)")
-        else:
-            print("Accelerator:  CPU Only (No dedicated GPU detected)")
+        print("\n".join(hardware.profile_lines()))
         print("-" * 78)
         print("\n🚀 Model Compatibility Matrix for Your Machine:")
         print(f"{'MODEL':<20} {'SIZE':<8} {'FIT TARGET':<34} {'QUANT':<10} {'EST. MEMORY'}")
@@ -434,6 +422,34 @@ def _share(text: str) -> float:
     if not 0 <= value <= 1:
         raise argparse.ArgumentTypeError(f"expected a number between 0 and 1, got {text!r}")
     return value
+
+
+def _memory_size(text: str) -> float:
+    """argparse type for a memory size in GB: 24, 24GB or 24G (0 allowed: --vram 0 means no GPU)."""
+    number = text.strip().upper().removesuffix("B").removesuffix("G")
+    try:
+        value = float(number)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"expected a size in GB like 24 or 24GB, got {text!r}") from None
+    if value < 0:
+        raise argparse.ArgumentTypeError(f"expected a size of 0 or more, got {text!r}")
+    return value
+
+
+def _hardware_from_args(args: argparse.Namespace) -> HardwareProfile:
+    """This machine, with any memory given by --vram, --ram or --unified in place of what was detected."""
+    from omnillm.core.hardware import detect_hardware, override_hardware
+
+    try:
+        return override_hardware(
+            detect_hardware(),
+            vram_gb=getattr(args, "vram", None),
+            ram_gb=getattr(args, "ram", None),
+            unified=getattr(args, "unified", False),
+        )
+    except ValueError as error:
+        print(f"❌ {error}", file=sys.stderr)
+        sys.exit(2)
 
 
 def _disk_size(text: str) -> float:
@@ -533,7 +549,8 @@ def _handle_pick(args: argparse.Namespace, manager: LocalLLMManager) -> None:
         )
         sys.exit(2)
 
-    harness = PickHarness(manager)
+    manual = any(getattr(args, flag, None) not in (None, False) for flag in ("vram", "ram", "unified"))
+    harness = PickHarness(manager, hardware=_hardware_from_args(args) if manual else None)
     candidates = harness.plan(_pick_refs(args, manager), context_length=args.context, kv_cache_type=args.kv_cache)
     hardware = harness.hardware
     assert hardware is not None  # set by plan()
@@ -704,6 +721,23 @@ def build_parser() -> argparse.ArgumentParser:
         help="Use an OpenAI-compatible server (e.g. http://localhost:1234/v1 for LM Studio) without a config file",
     )
     common.add_argument("--api-key", default=argparse.SUPPRESS, help="API key for --base-url")
+    # Memory to use instead of what was detected, for `fit` and `pick`.
+    memory = argparse.ArgumentParser(add_help=False)
+    memory.add_argument(
+        "--vram",
+        type=_memory_size,
+        metavar="GB",
+        help="GPU memory to plan for instead of the detected one: for AMD or Intel GPUs, which aren't detected, "
+        "or a card you don't have (e.g. --vram 24). 0 means no GPU",
+    )
+    memory.add_argument(
+        "--ram", type=_memory_size, metavar="GB", help="System RAM to plan for instead of the detected amount"
+    )
+    memory.add_argument(
+        "--unified",
+        action="store_true",
+        help="Plan for Apple Silicon unified memory, shared with --ram (e.g. --unified --ram 64 for a 64 GB Mac)",
+    )
     parser = argparse.ArgumentParser(
         prog="omnillm",
         description="Omni-Local-LLM: Unified local LLM CLI, server, and evaluation harness.",
@@ -789,7 +823,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     # 7. Fit (Hardware & Quantization Recommender)
     fit_p = subparsers.add_parser(
-        "fit", help="Check which quantization of a model fits this machine (and download it)", parents=[common]
+        "fit",
+        help="Check which quantization of a model fits this machine (and download it)",
+        parents=[common, memory],
     )
     fit_p.add_argument(
         "model",
@@ -824,7 +860,7 @@ def build_parser() -> argparse.ArgumentParser:
     pick_p = subparsers.add_parser(
         "pick",
         help="Find which installed model is best for your own tasks (fit + eval + benchmark)",
-        parents=[common],
+        parents=[common, memory],
     )
     pick_p.add_argument("--suite", required=True, help="JSONL suite of your tasks (format: docs/harness.md)")
     pick_p.add_argument(

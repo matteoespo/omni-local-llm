@@ -1,6 +1,6 @@
 # Hardware Fit: Which Quant Should I Run? (`omnillm fit`)
 
-`omnillm fit` answers "which file of this model should I download for *my* machine, and how do I run it?" It detects RAM, NVIDIA VRAM, and Apple Silicon unified memory, reads the model's **real architecture**, and evaluates every available quantization:
+`omnillm fit` answers "which file of this model should I download for *my* machine, and how do I run it?" It detects RAM, NVIDIA VRAM, and Apple Silicon unified memory (or takes them from [`--vram` and `--ram`](#gpus-it-cant-detect-and-hardware-you-dont-have)), reads the model's **real architecture**, and evaluates every available quantization:
 
 | You pass | Where the numbers come from |
 |---|---|
@@ -40,6 +40,19 @@ omnillm fit unsloth/Qwen3-30B-A3B-GGUF --context 8192     # on a 4 GB GTX 1650 +
 ```
 
 No install needed to try it: `uvx omni-local-llm fit <model>`.
+
+### GPUs it can't detect, and hardware you don't have
+
+Detection covers NVIDIA GPUs (through `nvidia-smi`, first GPU only) and Apple Silicon. For anything else, or to plan a purchase, state the memory yourself:
+
+```bash
+omnillm fit unsloth/Qwen3-8B-GGUF --vram 16               # an AMD or Intel GPU with 16 GB
+omnillm fit unsloth/Qwen3-32B-GGUF --vram 24 --ram 64     # would it run on a 24 GB card with 64 GB RAM?
+omnillm fit unsloth/Qwen3-30B-A3B-GGUF --unified --ram 32 # ...on a 32 GB Mac?
+omnillm fit unsloth/Qwen3-8B-GGUF --vram 0                # CPU only, even with a GPU
+```
+
+`--vram GB` plans for one dedicated GPU with that much memory, 95% of it free (the driver and desktop hold the rest). `--ram GB` replaces the system RAM, counting 85% of it as available. `--unified` plans for Apple Silicon, where the GPU can use about 75% of `--ram`. The hardware header says which values were set by hand, and `--json` lists them under `hardware.manual`. [`pick`](pick.md) takes the same flags.
 
 `--pull` downloads the recommended quant (or `--quant Q5_K_M`) into the Hugging Face cache that the llama.cpp backend uses. `--save-alias NAME` writes it to your `omnillm.toml` (the config in effect, else `./omnillm.toml`), so `omnillm run --model NAME` works right away. Without `--save-alias`, it prints a ready-to-paste alias:
 

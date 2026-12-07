@@ -263,6 +263,29 @@ def test_cli_fit_parser_options():
     assert (args.pull, args.quant, args.kv_cache, args.context, args.offline) == (True, "Q5_K_M", "q8_0", None, False)
 
 
+def test_cli_fit_memory_flags(monkeypatch, capsys):
+    from omnillm.__main__ import _handle_fit
+    from omnillm.core import hardware as hardware_module
+
+    cpu_box = hardware_module.HardwareProfile("Linux", "6.8", "x86_64", 8, 16.0, 12.0)
+    monkeypatch.setattr(hardware_module, "detect_hardware", lambda: cpu_box)
+    args = build_parser().parse_args(["fit", "llama-3.1-8b", "--offline", "--vram", "24GB", "--ram", "64"])
+    assert (args.vram, args.ram, args.unified) == (24.0, 64.0, False)
+
+    _handle_fit(args)
+    out = capsys.readouterr().out
+    assert "Set by hand:  --ram 64 GB, --vram 24 GB" in out
+    assert "Q8_0" in out and "GPU (Full Offload)" in out
+
+    with pytest.raises(SystemExit) as exit_info:
+        _handle_fit(build_parser().parse_args(["fit", "--offline", "--vram", "8", "--unified"]))
+    assert exit_info.value.code == 2 and "give --ram instead of --vram" in capsys.readouterr().err
+
+    with pytest.raises(SystemExit):
+        build_parser().parse_args(["fit", "--vram", "lots"])
+    assert "expected a size in GB" in capsys.readouterr().err
+
+
 def test_serve_allowed_hosts(monkeypatch):
     from omnillm.__main__ import _serve_allowed_hosts
 

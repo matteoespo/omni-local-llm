@@ -97,6 +97,7 @@ omnillm chat --model best
 | `--prefer` | `balanced` | `quality`, `balanced` or `speed` |
 | `--context N` | 4096 | Context every candidate runs with (and `fit` checks) |
 | `--kv-cache` | `f16` | KV cache type, for `fit`'s memory estimate |
+| `--vram GB` / `--ram GB` / `--unified` | detected | Memory to plan for instead of the detected one ([as in `fit`](fit.md#gpus-it-cant-detect-and-hardware-you-dont-have)). Needed for AMD and Intel GPUs: otherwise `pick` sees no GPU and runs every model on the CPU |
 | `--min-pass SHARE` | 0.5 | Minimum share of passes for a recommendation |
 | `--max-candidates N` | all | Measure only the first N candidates that fit |
 | `--bench-tokens N` / `--bench-runs N` | 128 / 3 | Benchmark length and repetitions |
@@ -131,6 +132,7 @@ print(report.recommended.ref if report.recommended else report.reason)
 ## Limits
 
 - **Memory is `fit`'s estimate, not a measurement.** It's exact for GGUF files whose sizes are known and estimated (`~`) otherwise.
+- **Only NVIDIA and Apple Silicon GPUs are detected.** On an AMD or Intel GPU, pass `--vram`: without it, `pick` plans for the CPU and tells Ollama to use no GPU layers (`num_gpu` 0).
 - **GPU layer counts come from the free VRAM when `pick` starts.** Close other GPU apps first. VRAM held by models a local Ollama has loaded counts as free, because Ollama unloads idle models when the next one needs the room (`pick` says when it does this). Between candidates, Ollama swaps models the same way.
 - **Pass/fail only.** Open-ended tasks (summaries, rewriting) need a check you can express as a regex, JSON Schema, JSON values or a tool call. An LLM judge is planned after v1.
 - **Suggestions come from a short curated list** of Ollama models, not all of Hugging Face, and only Ollama backends can download them. To try any other model, pull it yourself (or point an alias at it) and run `pick` again.

@@ -396,6 +396,24 @@ def test_cli_pick_json_and_dry_run(
     assert data["recommended"] == "ollama/big:7b" and data["min_pass"] == 1.0 and data["saved_alias"] is None
 
 
+def test_cli_pick_plans_with_manual_memory(
+    clock: Clock, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    from omnillm.core import hardware as hardware_module
+
+    manager, _ = fake_manager(clock)
+    suite = write_suite(tmp_path)
+    monkeypatch.setattr(hardware_module, "detect_hardware", lambda: HW)
+
+    run_cli(
+        monkeypatch, manager, "pick", "--suite", str(suite), "--dry-run", "--models", "ollama/huge:70b",
+        "--vram", "80", "--ram", "128",
+    )  # fmt: skip
+    out, _ = capsys.readouterr()
+    assert "Dedicated GPU 80 GB, 128 GB RAM, set manually" in out
+    assert "will run" in out and "doesn't fit" not in out  # 70B doesn't fit the detected 4 GB GPU + 16 GB RAM
+
+
 def test_cli_pick_errors(
     clock: Clock, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ):

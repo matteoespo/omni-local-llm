@@ -46,6 +46,7 @@ Pass a Hugging Face repo, an installed Ollama model, or a `.gguf` file. `fit` re
 - **Where it runs**: fully on GPU, Apple Silicon unified memory, **split GPU + CPU with a concrete `n_gpu_layers`**, CPU only, or not at all
 - **MoE aware**: total vs. active parameters, with tips for keeping experts on CPU
 - **`--pull` and `--save-alias`**: download the recommended quant and get a ready-to-run alias
+- **Any GPU, or one you don't have**: NVIDIA and Apple Silicon are detected; for AMD, Intel or a planned purchase, pass `--vram 24 --ram 64` (or `--unified --ram 64` for a Mac)
 
 Tested on a 4 GB GTX 1650: predicted VRAM was within 0.09–0.37 GB of measured use (always on the safe side), and every recommended layer count loaded. [See the measurements](docs/fit.md#accuracy).
 
