@@ -42,9 +42,10 @@ def test_build_parser_subcommands():
     assert args.needle is True
 
     # Models
-    args = parser.parse_args(["models", "--backend", "ollama"])
+    args = parser.parse_args(["models", "--backend", "ollama", "--json"])
     assert args.subcommand == "models"
     assert args.backend == "ollama"
+    assert args.json is True
 
     # Serve
     args = parser.parse_args(["serve", "--port", "9000"])
@@ -222,6 +223,47 @@ def test_cli_models_lists_aliases(capsys):
 
     out = capsys.readouterr().out
     assert "coder" in out and "fake/qwen" in out and "fake/llama3" in out
+
+
+def test_cli_models_json_output(capsys):
+    import json
+
+    manager = LocalLLMManager(
+        {"fake": RecordingBackend(models=["llama3", "qwen3"])},
+        default_backend="fake",
+    )
+    manager.register_alias("coder", model="fake/qwen3", fallbacks=["fake/llama3"])
+
+    _handle_models(argparse.Namespace(backend=None, json=True), manager)
+    data = json.loads(capsys.readouterr().out)
+    assert data == {
+        "aliases": [{"name": "coder", "target": "fake/qwen3", "fallbacks": ["fake/llama3"]}],
+        "models": [
+            {"backend": "fake", "model": "llama3"},
+            {"backend": "fake", "model": "qwen3"},
+        ],
+    }
+
+    # With --backend set, aliases are omitted
+    _handle_models(argparse.Namespace(backend="fake", json=True), manager)
+    filtered = json.loads(capsys.readouterr().out)
+    assert filtered["aliases"] == []
+    assert filtered["models"] == [
+        {"backend": "fake", "model": "llama3"},
+        {"backend": "fake", "model": "qwen3"},
+    ]
+
+
+def test_cli_models_json_error_goes_to_stderr(capsys):
+    manager = LocalLLMManager({"fake": RecordingBackend(models=["llama3"])}, default_backend="fake")
+
+    with pytest.raises(SystemExit) as exit_info:
+        _handle_models(argparse.Namespace(backend="missing", json=True), manager)
+
+    assert exit_info.value.code == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "Error listing models" in captured.err
 
 
 def test_cli_reports_config_errors(tmp_path, monkeypatch, capsys):

@@ -138,6 +138,17 @@ def _handle_models(args: argparse.Namespace, manager: LocalLLMManager) -> None:
         print(f"Error listing models: {error}", file=sys.stderr)
         sys.exit(1)
 
+    if getattr(args, "json", False):
+        payload = {
+            "aliases": [
+                {"name": name, "target": target.ref, "fallbacks": list(target.fallbacks)}
+                for name, target in aliases.items()
+            ],
+            "models": [{"backend": backend, "model": model} for backend, model in models],
+        }
+        print(json.dumps(payload, indent=2))
+        return
+
     if aliases:
         print(f"{'ALIAS':<15} {'TARGET':<45} {'FALLBACKS'}")
         print("-" * 78)
@@ -769,6 +780,7 @@ def build_parser() -> argparse.ArgumentParser:
     # 3. Models
     models_p = subparsers.add_parser("models", help="List aliases and models from all backends", parents=[common])
     models_p.add_argument("--backend", help="Only list models from this backend")
+    models_p.add_argument("--json", action="store_true", help="Output aliases and models as JSON")
 
     # 4. Benchmark
     bench_p = subparsers.add_parser("bench", help="Benchmark performance (TTFT and throughput)", parents=[common])
