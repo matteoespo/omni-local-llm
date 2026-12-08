@@ -199,3 +199,51 @@ def test_save_alias_refuses_non_hf_sources(tmp_path: Path):
     with pytest.raises(InvalidRequestError, match="--save-alias needs a Hugging Face GGUF repo"):
         save_alias(rec, rec.results[0], "m", tmp_path / "x.toml")
     assert not (tmp_path / "x.toml").exists()
+
+
+def test_plain_mode_keeps_pull_save_alias_and_errors_ascii(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+):
+    from omnillm.__main__ import _handle_fit, build_parser
+
+    rec = analyze_model_fit("org/Llama-GGUF", hardware=HW, hf_client=hub_client(gguf_hub()))
+    monkeypatch.setattr(fit_module, "analyze_model_fit", lambda *args, **kwargs: rec)
+    monkeypatch.setattr("omnillm.core.hardware.detect_hardware", lambda: HW)
+
+    def fake_download(repo, files, revision="main", progress=None):
+        if progress:
+            progress(files[0])
+        return Path("/cache") / files[0]
+
+    monkeypatch.setattr(fit_module, "download_hf_files", fake_download)
+    config = tmp_path / "omnillm.toml"
+    config.write_text('default_backend = "ollama"\n')
+    parser = build_parser()
+
+    def run(*argv: str) -> tuple[str, str]:
+        _handle_fit(parser.parse_args(["fit", *argv]))
+        captured = capsys.readouterr()
+        return captured.out, captured.err
+
+    out, err = run("org/Llama-GGUF", "--plain", "--pull", "--save-alias", "smol", "--config", str(config))
+    assert out.isascii() and err.isascii()
+    assert "Downloading Llama-Q8_0.gguf" in err
+    assert "Q8_0 downloaded to" in out and "Saved alias 'smol'" in out
+
+    # OMNILLM_PLAIN=1 does the same, also for errors: a duplicate alias, an unknown quant, conflicting memory flags.
+    monkeypatch.setenv("OMNILLM_PLAIN", "1")
+    for argv in (
+        ("org/Llama-GGUF", "--pull", "--save-alias", "smol", "--config", str(config)),
+        ("org/Llama-GGUF", "--pull", "--quant", "IQ1_S"),
+        ("org/Llama-GGUF", "--vram", "8", "--unified"),
+    ):
+        with pytest.raises(SystemExit):
+            run(*argv)
+        captured = capsys.readouterr()
+        assert captured.err.startswith("Error: ") or "\nError: " in captured.err
+        assert captured.out.isascii() and captured.err.isascii()
+
+    # Without plain mode the emoji stay.
+    monkeypatch.delenv("OMNILLM_PLAIN")
+    out, err = run("org/Llama-GGUF", "--pull")
+    assert "⬇️  Downloading" in err and "✅ Q8_0 downloaded to" in out

@@ -545,7 +545,7 @@ class FitRecommendation:
             approx = "" if r.size_exact else "~"
             weights = f"{approx}{r.weights_memory_gb:.2f}"
             if plain:
-                tag = _plain_status_tag(r.status)
+                tag = plain_status_tag(r.status)
                 fit_cell = f"{tag:<7} {status:<28}"
             else:
                 icon = (
@@ -574,7 +574,8 @@ class FitRecommendation:
         return "\n".join(lines)
 
 
-def _plain_status_tag(status: QuantFitStatus) -> str:
+def plain_status_tag(status: QuantFitStatus) -> str:
+    """The ASCII tag for a fit status in --plain output: [GPU], [SPLIT], [CPU] or [NO]."""
     if status in (QuantFitStatus.GPU_FULL, QuantFitStatus.METAL_UNIFIED):
         return "[GPU]"
     if status == QuantFitStatus.PARTIAL:

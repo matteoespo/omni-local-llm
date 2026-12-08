@@ -321,9 +321,10 @@ def _fit_plain_mode(args: argparse.Namespace) -> bool:
 def _handle_fit(args: argparse.Namespace, manager: LocalLLMManager | None = None) -> None:
     from omnillm.core.errors import OmniLLMError
     from omnillm.core.fit import alias_snippet, analyze_model_fit, pull_quant, save_alias, select_result
-    from omnillm.core.hardware import QuantFitStatus, _plain_status_tag, suggest_models_for_hardware
+    from omnillm.core.hardware import QuantFitStatus, plain_status_tag, suggest_models_for_hardware
 
     plain = _fit_plain_mode(args)
+    ok, err = ("", "Error: ") if plain else ("✅ ", "❌ ")
     hardware = _hardware_from_args(args)
 
     if not args.model:
@@ -348,7 +349,7 @@ def _handle_fit(args: argparse.Namespace, manager: LocalLLMManager | None = None
             if target_str == QuantFitStatus.PARTIAL.value:
                 target_str = f"GPU+CPU ({s['n_gpu_layers']} layers on GPU)"
             if plain:
-                tag = _plain_status_tag(QuantFitStatus(s["target"]))
+                tag = plain_status_tag(QuantFitStatus(s["target"]))
                 fit_cell = f"{tag:<7} {target_str:<32}"
             else:
                 icon = (
@@ -379,7 +380,7 @@ def _handle_fit(args: argparse.Namespace, manager: LocalLLMManager | None = None
             param_count_b=args.params,
         )
     except (OmniLLMError, ValueError) as error:
-        print(f"{'Error: ' if plain else '❌ '}{error}", file=sys.stderr)
+        print(f"{err}{error}", file=sys.stderr)
         sys.exit(1)
 
     pull = getattr(args, "pull", False)
@@ -392,44 +393,40 @@ def _handle_fit(args: argparse.Namespace, manager: LocalLLMManager | None = None
             result = select_result(rec, quant)
             saved = save_alias(rec, result, alias_name, _alias_config_path(args))
         except (OmniLLMError, ValueError) as error:
-            print(f"{'Error: ' if plain else '❌ '}{error}", file=sys.stderr)
+            print(f"{err}{error}", file=sys.stderr)
             sys.exit(1)
-        ok_prefix = "" if plain else "✅ "
-        print(
-            f"{ok_prefix}Saved alias '{alias_name}' ({result.quant}) to {_display_path(saved)}. It downloads on first use:"
-        )
+        print(f"{ok}Saved alias '{alias_name}' ({result.quant}) to {_display_path(saved)}. It downloads on first use:")
         print(f'   omnillm run --model {alias_name} "Hello!"')
         return
     if not pull:
         if args.json:
             print(json.dumps(rec.to_dict(), indent=2))
         elif rec.source == "huggingface-gguf" and rec.recommended is not None:
-            dl_prefix = "" if plain else "⬇️  "
             print(
-                f"{dl_prefix}Download it with: omnillm fit {args.model} --pull --save-alias <name>"
+                f"{'' if plain else '⬇️  '}Download it with: omnillm fit {args.model} --pull --save-alias <name>"
                 + (f" --context {rec.context_length}" if args.context else "")
             )
         return
 
     try:
         path, result = pull_quant(
-            rec, quant, progress=lambda name: print(f"⬇️  Downloading {name} ...", file=sys.stderr)
+            rec, quant, progress=lambda name: print(f"{'' if plain else '⬇️  '}Downloading {name} ...", file=sys.stderr)
         )
     except (OmniLLMError, ValueError) as error:
-        print(f"❌ {error}", file=sys.stderr)
+        print(f"{err}{error}", file=sys.stderr)
         sys.exit(1)
 
     if args.json:
         print(json.dumps({**rec.to_dict(), "downloaded": {"quant": result.quant, "path": str(path)}}, indent=2))
         return
-    print(f"✅ {result.quant} downloaded to {_display_path(path)}\n")
+    print(f"{ok}{result.quant} downloaded to {_display_path(path)}\n")
     if alias_name:
         try:
             saved = save_alias(rec, result, alias_name, _alias_config_path(args))
         except (OmniLLMError, ValueError) as error:
-            print(f"❌ {error}", file=sys.stderr)
+            print(f"{err}{error}", file=sys.stderr)
             sys.exit(1)
-        print(f"✅ Saved alias '{alias_name}' to {_display_path(saved)}. Run it with:")
+        print(f"{ok}Saved alias '{alias_name}' to {_display_path(saved)}. Run it with:")
         print(f'   omnillm run --model {alias_name} "Hello!"')
         return
     print("Use it:")
@@ -473,7 +470,7 @@ def _hardware_from_args(args: argparse.Namespace) -> HardwareProfile:
             unified=getattr(args, "unified", False),
         )
     except ValueError as error:
-        print(f"❌ {error}", file=sys.stderr)
+        print(f"{'Error: ' if _fit_plain_mode(args) else '❌ '}{error}", file=sys.stderr)
         sys.exit(2)
 
 

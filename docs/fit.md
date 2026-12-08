@@ -73,6 +73,8 @@ For an installed Ollama model, apply the plan with an alias: `n_ctx` and `n_gpu_
 
 Run `omnillm fit` without arguments for a compatibility matrix of popular models on your machine (the list lives in [`omnillm/core/catalog.py`](../omnillm/core/catalog.py); [`pick --suggest`](pick.md#suggesting-models-to-download) uses it too). Set `HF_TOKEN` for gated repos and `HF_ENDPOINT` for a mirror.
 
+`--plain` (or `OMNILLM_PLAIN=1` in the environment) prints ASCII only: status tags such as `[GPU]`, `[SPLIT]`, `[CPU]` and `[NO]` instead of emoji, and `->` instead of arrows. Use it when a terminal, font or log file mangles emoji or misaligns the columns.
+
 ## Accuracy
 
 Measured on a GTX 1650 (4 GB VRAM, 3.62 GB free) with 16 GB RAM, loading each installed Ollama model with the
