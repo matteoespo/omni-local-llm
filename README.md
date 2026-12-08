@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/demo.svg" width="100%" alt="Terminal demo: omnillm fit shows which quantization of Qwen3-8B fits a 4 GB GPU (UD-Q4_K_XL with 17 of 36 layers on the GPU), then downloads a small model with --pull --save-alias and runs it">
+  <img src="https://raw.githubusercontent.com/matteoespo/omni-local-llm/main/docs/assets/demo.svg" width="100%" alt="Terminal demo: omnillm fit shows which quantization of Qwen3-8B fits a 4 GB GPU (UD-Q4_K_XL with 17 of 36 layers on the GPU), then downloads a small model with --pull --save-alias and runs it">
 </p>
 
 ## Try it (no install)
@@ -48,9 +48,9 @@ Pass a Hugging Face repo, an installed Ollama model, or a `.gguf` file. `fit` re
 - **`--pull` and `--save-alias`**: download the recommended quant and get a ready-to-run alias
 - **Any GPU, or one you don't have**: NVIDIA and Apple Silicon are detected; for AMD, Intel or a planned purchase, pass `--vram 24 --ram 64` (or `--unified --ram 64` for a Mac)
 
-Tested on a 4 GB GTX 1650: predicted VRAM was within 0.09–0.37 GB of measured use (always on the safe side), and every recommended layer count loaded. [See the measurements](docs/fit.md#accuracy).
+Tested on a 4 GB GTX 1650: predicted VRAM was within 0.09–0.37 GB of measured use (always on the safe side), and every recommended layer count loaded. [See the measurements](https://github.com/matteoespo/omni-local-llm/blob/main/docs/fit.md#accuracy).
 
-→ [Hardware fit docs](docs/fit.md)
+→ [Hardware fit docs](https://github.com/matteoespo/omni-local-llm/blob/main/docs/fit.md)
 
 ### 2. One API for every local server
 
@@ -71,7 +71,7 @@ fallbacks = ["lmstudio/qwen2.5-coder-7b-instruct", "ollama/llama3.2:3b"]
 
 `omnillm serve` then gives every tool you use one OpenAI-compatible endpoint, where `"model": "coder"` just works. Set `OMNILLM_API_KEY` to require a key, and API clients can only use models that are already downloaded.
 
-→ [Backends & config](docs/backends.md) · [API server](docs/server.md)
+→ [Backends & config](https://github.com/matteoespo/omni-local-llm/blob/main/docs/backends.md) · [API server](https://github.com/matteoespo/omni-local-llm/blob/main/docs/server.md)
 
 ### 3. A Python SDK for the fiddly parts
 
@@ -99,7 +99,7 @@ print(session.act("What's the weather in Oslo?", tools=[get_weather]).content)  
 
 Also streaming (sync and async), chat sessions with context-window pruning, vision inputs, and embeddings.
 
-→ [SDK docs](docs/sdk.md)
+→ [SDK docs](https://github.com/matteoespo/omni-local-llm/blob/main/docs/sdk.md)
 
 ### 4. Benchmarks, evals and `pick` on your machine
 
@@ -113,10 +113,10 @@ omnillm eval --model coder --needle                  # needle-in-a-haystack retr
 ```
 
 <p align="center">
-  <img src="docs/assets/pick-demo.svg" width="100%" alt="Terminal demo: omnillm pick --suite starter ranks 8 installed Ollama models on a GTX 1650. qwen2.5:7b, granite4.2:3b and qwen3:4b pass 6/6 (qwen3 takes 12.8 s per task because it reasons first); llama3.2:3b passes 5/6, within the noise margin, at 0.4 s per task and is recommended">
+  <img src="https://raw.githubusercontent.com/matteoespo/omni-local-llm/main/docs/assets/pick-demo.svg" width="100%" alt="Terminal demo: omnillm pick --suite starter ranks 8 installed Ollama models on a GTX 1650. qwen2.5:7b, granite4.2:3b and qwen3:4b pass 6/6 (qwen3 takes 12.8 s per task because it reasons first); llama3.2:3b passes 5/6, within the noise margin, at 0.4 s per task and is recommended">
 </p>
 
-`pick` runs your suite and a short benchmark on every installed model that `fit` says will run, at the placement `fit` computed, and recommends one. Small suites are noisy, so pass counts within about one standard error count as ties. With `--suggest --pull`, it also downloads popular models that fit, within your disk budget, and removes the ones that don't win. → [Pick docs](docs/pick.md) · [Harness docs](docs/harness.md)
+`pick` runs your suite and a short benchmark on every installed model that `fit` says will run, at the placement `fit` computed, and recommends one. Small suites are noisy, so pass counts within about one standard error count as ties. With `--suggest --pull`, it also downloads popular models that fit, within your disk budget, and removes the ones that don't win. → [Pick docs](https://github.com/matteoespo/omni-local-llm/blob/main/docs/pick.md) · [Harness docs](https://github.com/matteoespo/omni-local-llm/blob/main/docs/harness.md)
 
 ## How is this different from…?
 
@@ -145,33 +145,33 @@ The core package depends only on `httpx`, and `fit` works without any extras. Re
 
 | | |
 |---|---|
-| [Hardware fit](docs/fit.md) | Sources, KV cache, placement, `--pull`, `--save-alias`, SDK |
-| [Backends & config](docs/backends.md) | OpenAI-compatible servers, `omnillm.toml`, aliases, fallbacks |
-| [Python SDK](docs/sdk.md) | Chat, sessions, streaming, tools, structured outputs, embeddings, vision |
-| [Pick](docs/pick.md) | `omnillm pick`: rank models on your own tasks, `--prefer`, tie margin, `--suggest --pull`, `--save-alias` |
-| [CLI](docs/cli.md) | `chat`, `run`, `models`, `bench`, `eval`, `serve`, `fit`, `pick` |
-| [API server](docs/server.md) | OpenAI SDK and curl usage, errors, host check |
-| [Docker deployment](docs/docker.md) | Dockerfile, docker-compose, config mounting, host Ollama, security |
-| [Benchmarks & evals](docs/harness.md) | `BenchmarkHarness`, `EvalHarness`, `NeedleHarness` |
-| [Architecture](docs/architecture.md) | Module map, running tests |
+| [Hardware fit](https://github.com/matteoespo/omni-local-llm/blob/main/docs/fit.md) | Sources, KV cache, placement, `--pull`, `--save-alias`, SDK |
+| [Backends & config](https://github.com/matteoespo/omni-local-llm/blob/main/docs/backends.md) | OpenAI-compatible servers, `omnillm.toml`, aliases, fallbacks |
+| [Python SDK](https://github.com/matteoespo/omni-local-llm/blob/main/docs/sdk.md) | Chat, sessions, streaming, tools, structured outputs, embeddings, vision |
+| [Pick](https://github.com/matteoespo/omni-local-llm/blob/main/docs/pick.md) | `omnillm pick`: rank models on your own tasks, `--prefer`, tie margin, `--suggest --pull`, `--save-alias` |
+| [CLI](https://github.com/matteoespo/omni-local-llm/blob/main/docs/cli.md) | `chat`, `run`, `models`, `bench`, `eval`, `serve`, `fit`, `pick` |
+| [API server](https://github.com/matteoespo/omni-local-llm/blob/main/docs/server.md) | OpenAI SDK and curl usage, errors, host check |
+| [Docker deployment](https://github.com/matteoespo/omni-local-llm/blob/main/docs/docker.md) | Dockerfile, docker-compose, config mounting, host Ollama, security |
+| [Benchmarks & evals](https://github.com/matteoespo/omni-local-llm/blob/main/docs/harness.md) | `BenchmarkHarness`, `EvalHarness`, `NeedleHarness` |
+| [Architecture](https://github.com/matteoespo/omni-local-llm/blob/main/docs/architecture.md) | Module map, running tests |
 
 ## Roadmap
 
 The live roadmap is in the pinned [Roadmap & feedback](https://github.com/matteoespo/omni-local-llm/issues/31) issue.
 
-- [x] `omnillm pick`: rank the models that fit your machine on *your own* prompts (quality vs. speed vs. memory) ([docs](docs/pick.md))
-- [x] `omnillm pick --suggest`: suggest and download new models that fit, within a disk budget ([docs](docs/pick.md#suggesting-models-to-download))
-- [x] Server API keys, and turning off model downloads for HTTP requests ([docs](docs/server.md#access-control))
+- [x] `omnillm pick`: rank the models that fit your machine on *your own* prompts (quality vs. speed vs. memory) ([docs](https://github.com/matteoespo/omni-local-llm/blob/main/docs/pick.md))
+- [x] `omnillm pick --suggest`: suggest and download new models that fit, within a disk budget ([docs](https://github.com/matteoespo/omni-local-llm/blob/main/docs/pick.md#suggesting-models-to-download))
+- [x] Server API keys, and turning off model downloads for HTTP requests ([docs](https://github.com/matteoespo/omni-local-llm/blob/main/docs/server.md#access-control))
 - [ ] AMD ROCm / Intel GPU detection in `fit` ([#26](https://github.com/matteoespo/omni-local-llm/issues/26), help wanted)
-- [x] Docker image for the API server ([#32](https://github.com/matteoespo/omni-local-llm/issues/32)) ([docs](docs/docker.md))
+- [x] Docker image for the API server ([#32](https://github.com/matteoespo/omni-local-llm/issues/32)) ([docs](https://github.com/matteoespo/omni-local-llm/blob/main/docs/docker.md))
 - [ ] A web version of `fit`
 
 Ideas and bug reports are very welcome: [open an issue](https://github.com/matteoespo/omni-local-llm/issues/new/choose), ask in [Discussions](https://github.com/matteoespo/omni-local-llm/discussions), or pick up a [good first issue](https://github.com/matteoespo/omni-local-llm/labels/good%20first%20issue).
 
 ## Contributing
 
-See the [Contributing Guide](CONTRIBUTING.md) for setup, adding backend adapters, and submitting pull requests.
+See the [Contributing Guide](https://github.com/matteoespo/omni-local-llm/blob/main/CONTRIBUTING.md) for setup, adding backend adapters, and submitting pull requests.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](https://github.com/matteoespo/omni-local-llm/blob/main/LICENSE).
