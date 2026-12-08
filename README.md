@@ -122,6 +122,8 @@ omnillm eval --model coder --needle                  # needle-in-a-haystack retr
 
 - **Ollama / LM Studio / llama.cpp**: they run models. omnillm works *with* them, choosing the right file, putting several servers behind one API with fallbacks, and adding SDK features on top. It doesn't replace them.
 - **LiteLLM**: a gateway for 100+ (mostly cloud) providers. omnillm is local-first: it knows your hardware and GGUF files, can download and run models in-process, and enforces structured output with grammars. If you mostly route between cloud APIs, use LiteLLM.
+- **[llmfit](https://github.com/AlexsJones/llmfit)**: the popular way to browse which models fit your machine. It ranks the hundreds of models in its catalog, detects AMD, Intel and multi-GPU setups (`fit` doesn't yet: pass `--vram`), and has a TUI. `fit` answers for the one repo or file you name, from its actual file sizes and GGUF header, with an `n_gpu_layers` value per quant, and `pick` then measures how your installed models do on your tasks. Use llmfit to find candidates and omnillm to choose between them.
+- **[promptfoo](https://github.com/promptfoo/promptfoo)**: a general framework for testing prompts and models, which can also compare Ollama models on your test cases. `pick` is narrower and hardware-aware: it only considers models that fit, runs each at the placement `fit` computed, weighs quality against time per task and memory, and treats differences within a small suite's noise as ties.
 - **"Can I run it?" calculators**: they estimate from parameter counts. `fit` reads the actual files and headers of the repo you name, accounts for your free VRAM, and downloads the file it recommends.
 
 ## Install
