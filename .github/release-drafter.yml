@@ -9,26 +9,26 @@ template: |
   **Full Changelog**: https://github.com/matteoespo/omni-local-llm/compare/$PREVIOUS_TAG...v$RESOLVED_VERSION
 
 categories:
-  - title: "🚀 Features"
+  - title: "Features"
     labels:
       - "enhancement"
       - "feature"
-  - title: "🐛 Bug Fixes"
+  - title: "Bug Fixes"
     labels:
       - "bug"
       - "bugfix"
-  - title: "📖 Documentation"
+  - title: "Documentation"
     labels:
       - "documentation"
-  - title: "🧹 Maintenance"
+  - title: "Maintenance"
     labels:
       - "maintenance"
       - "refactor"
       - "ci/cd"
-  - title: "📦 Dependencies"
+  - title: "Dependencies"
     labels:
       - "dependencies"
-  - title: "💥 Breaking Changes"
+  - title: "Breaking Changes"
     labels:
       - "breaking-change"
 

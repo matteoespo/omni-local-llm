@@ -117,12 +117,9 @@ class HardwareProfile:
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
-    def profile_lines(self, width: int = 78, *, plain: bool = False) -> list[str]:
+    def profile_lines(self, width: int = 78) -> list[str]:
         """The hardware header `fit` prints, marking memory the user set by hand."""
-        prefix = "" if plain else "🖥️  "
-        title = (
-            f"{prefix}Hardware Profile (memory set manually)" if self.manual else f"{prefix}Detected Hardware Profile"
-        )
+        title = "Hardware Profile (memory set manually)" if self.manual else "Detected Hardware Profile"
         lines = [title, "-" * width]
         lines.append(f"OS:           {self.os_name} {self.os_release} ({self.architecture}, {self.cpu_count} CPUs)")
         lines.append(f"System RAM:   {self.total_ram_gb:.2f} GB Total ({self.available_ram_gb:.2f} GB Available)")
@@ -520,62 +517,48 @@ class FitRecommendation:
             "notes": self.notes,
         }
 
-    def format_table(self, *, plain: bool = False) -> str:
-        lines = self.hardware.profile_lines(width=100, plain=plain)
+    def format_table(self) -> str:
+        lines = self.hardware.profile_lines(width=102)
         lines.append("")
         arch = self.architecture.describe() if self.architecture else f"~{self.param_count_b:.1f}B params"
-        title_prefix = "" if plain else "🧠 "
-        lines.append(f"{title_prefix}Model Fit Analysis: {self.model_name}")
+        lines.append(f"Model Fit Analysis: {self.model_name}")
         lines.append(f"   {arch} | context {self.context_length:,} | KV cache {self.kv_cache_type}")
         lines.append(f"   Source: {SOURCE_DESCRIPTIONS.get(self.source, self.source)}")
-        fit_width = 36 if plain else 34
-        rule_width = 102 if plain else 100
-        lines.append("-" * rule_width)
+        rule = "-" * 102
+        lines.append(rule)
         lines.append(
-            f"   {'QUANT':<14} {'BPW':>5} {'WEIGHTS':>9} {'KV':>7} {'TOTAL':>9}  {'FIT':<{fit_width}} {'QUALITY':<18} SPEED"
+            f"   {'QUANT':<14} {'BPW':>5} {'WEIGHTS':>9} {'KV':>7} {'TOTAL':>9}  {'FIT':<36} {'QUALITY':<18} SPEED"
         )
-        lines.append("-" * rule_width)
+        lines.append(rule)
         for r in self.results:
-            rec_glyph = ">" if plain else "→"
-            marker = (rec_glyph if r.quant == self.recommended_quant else " ") + ("*" if r.installed else " ")
+            marker = (">" if r.quant == self.recommended_quant else " ") + ("*" if r.installed else " ")
             status = r.status.value
             if r.status == QuantFitStatus.PARTIAL and r.n_gpu_layers is not None:
                 status = f"GPU+CPU ({r.n_gpu_layers} layers on GPU)"
             bpw = f"{r.bits_per_weight:.2f}" if r.bits_per_weight else "?"
             approx = "" if r.size_exact else "~"
             weights = f"{approx}{r.weights_memory_gb:.2f}"
-            if plain:
-                tag = plain_status_tag(r.status)
-                fit_cell = f"{tag:<7} {status:<28}"
-            else:
-                icon = (
-                    "✅"
-                    if r.status in (QuantFitStatus.GPU_FULL, QuantFitStatus.METAL_UNIFIED)
-                    else ("⚠️ " if r.fits else "❌")
-                )
-                fit_cell = f"{icon} {status:<31}"
+            fit_cell = f"{status_tag(r.status):<7} {status:<28}"
             lines.append(
                 f"{marker} {r.quant:<14} {bpw:>5} {weights:>9} {r.kv_cache_memory_gb:>7.2f} "
                 f"{r.required_memory_gb:>9.2f}  {fit_cell} {r.quality_description:<18} {r.speed_description}"
             )
-        lines.append("-" * rule_width)
-        arrow = ">" if plain else "→"
+        lines.append(rule)
         if any(r.installed for r in self.results):
-            lines.append(f"  * installed   {arrow} recommended   ~ estimated size   (sizes in GB)")
+            lines.append("  * installed   > recommended   ~ estimated size   (sizes in GB)")
         else:
-            lines.append(f"  {arrow} recommended   ~ estimated size   (sizes in GB)")
-        lines.append("\nRecommendation:" if plain else "\n💡 Recommendation:")
-        lines.append(f"   {_plain_text(self.summary_message) if plain else self.summary_message}")
+            lines.append("  > recommended   ~ estimated size   (sizes in GB)")
+        lines.append("\nRecommendation:")
+        lines.append(f"   {self.summary_message}")
         for suggestion in self.suggestions:
-            lines.append(f"   {_plain_text(suggestion) if plain else suggestion}")
+            lines.append(f"   {suggestion}")
         for note in self.notes:
-            note_prefix = "Note: " if plain else "ℹ️  "
-            lines.append(f"   {note_prefix}{_plain_text(note) if plain else note}")
+            lines.append(f"   Note: {note}")
         return "\n".join(lines)
 
 
-def plain_status_tag(status: QuantFitStatus) -> str:
-    """The ASCII tag for a fit status in --plain output: [GPU], [SPLIT], [CPU] or [NO]."""
+def status_tag(status: QuantFitStatus) -> str:
+    """The short tag for a fit status in `fit` tables: [GPU], [SPLIT], [CPU] or [NO]."""
     if status in (QuantFitStatus.GPU_FULL, QuantFitStatus.METAL_UNIFIED):
         return "[GPU]"
     if status == QuantFitStatus.PARTIAL:
@@ -583,16 +566,6 @@ def plain_status_tag(status: QuantFitStatus) -> str:
     if status == QuantFitStatus.CPU_RAM:
         return "[CPU]"
     return "[NO]"
-
-
-def _plain_text(text: str) -> str:
-    """Replaces decorative emoji and Unicode arrows in fit prose with plain ASCII."""
-    out = text.replace("→", "->")
-    for prefix, replacement in (("💡 ", ""), ("⚠️  ", "Warning: "), ("⚠️ ", "Warning: "), ("ℹ️  ", "Note: ")):
-        if out.startswith(prefix):
-            out = replacement + out[len(prefix) :]
-            break
-    return out
 
 
 def _quant_options(info: ModelInfo, param_count: int) -> list[QuantOption]:
@@ -680,23 +653,25 @@ def recommend_model_fit(
         if accelerated:
             alt = accelerated[0]
             suggestions.append(
-                f"💡 {alt.quant} ({alt.required_memory_gb:.2f} GB) would fit entirely on the GPU: much faster, lower quality."
+                f"{alt.quant} ({alt.required_memory_gb:.2f} GB) would fit entirely on the GPU: much faster, lower quality."
             )
     elif accelerated:
         best = accelerated[0]
     if best is not None and bits(best) < 3.6 and best.bits_per_weight is not None:
-        suggestions.append("⚠️  Only heavily compressed quants fit; quality will suffer. Consider a smaller model.")
+        suggestions.append(
+            "Warning: only heavily compressed quants fit; quality will suffer. Consider a smaller model."
+        )
 
     if best is not None:
         target = best.status.value
         if best.status == QuantFitStatus.PARTIAL:
             target = f"GPU + CPU with n_gpu_layers={best.n_gpu_layers} of {arch.n_layers}"
-        summary = f"Recommended: {best.quant} → {target} (~{best.required_memory_gb:.2f} GB total)."
+        summary = f"Recommended: {best.quant} -> {target} (~{best.required_memory_gb:.2f} GB total)."
         if best.warning:
-            suggestions.insert(0, f"⚠️  {best.warning}")
+            suggestions.insert(0, f"Warning: {best.warning}")
         if kv_cache_type.lower() in ("f16", "bf16", "f32") and kv_gb >= 0.25 * best.required_memory_gb:
             q8 = estimate_kv_cache_gb(arch, context_length, "q8_0")
-            suggestions.append(f"💡 --kv-cache q8_0 would cut the KV cache from {kv_gb:.2f} GB to {q8:.2f} GB.")
+            suggestions.append(f"--kv-cache q8_0 would cut the KV cache from {kv_gb:.2f} GB to {q8:.2f} GB.")
         if best.status != QuantFitStatus.GPU_FULL and hardware.has_cuda and arch.is_moe:
             notes.append(
                 "MoE model: only a fraction of the weights is used per token, so partial offload / CPU runs "
@@ -710,7 +685,7 @@ def recommend_model_fit(
             + (f", {hardware.total_vram_gb:.1f} GB VRAM" if hardware.has_cuda else "")
             + ")."
         )
-        suggestions.append("💡 Try a smaller model, a shorter --context, or --kv-cache q4_0.")
+        suggestions.append("Try a smaller model, a shorter --context, or --kv-cache q4_0.")
 
     if arch.context_length and context_length > arch.context_length:
         notes.append(f"Context {context_length:,} exceeds the model's trained context ({arch.context_length:,}).")

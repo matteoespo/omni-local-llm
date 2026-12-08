@@ -43,7 +43,6 @@ omnillm fit unsloth/Qwen3-8B-GGUF --pull                  # ...and download the 
 omnillm fit llama3.2:3b --json                            # installed Ollama model
 omnillm fit unsloth/Qwen3-32B-GGUF --vram 24 --ram 64     # AMD/Intel GPU, or hardware you don't have
 omnillm fit unsloth/Qwen3-30B-A3B-GGUF --unified --ram 32 # a 32 GB Mac
-omnillm fit unsloth/Qwen3-8B-GGUF --plain                 # ASCII only, no emoji (or OMNILLM_PLAIN=1)
 
 # 8. Pick the best installed model for your own tasks (fit + eval suite + benchmark)
 omnillm pick --suite starter --dry-run                   # which candidates fit, measure nothing

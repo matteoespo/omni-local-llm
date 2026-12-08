@@ -245,7 +245,7 @@ class EvalSuiteResult:
         headers = ["Status", "Test Case", "Latency (ms)", "Details"]
         rows = []
         for r in self.results:
-            status = "✅ PASS" if r.passed else "❌ FAIL"
+            status = "PASS" if r.passed else "FAIL"
             details = r.error if r.error else (r.output[:40] + "..." if len(r.output) > 40 else r.output)
             rows.append([status, r.test_case.name, f"{r.latency_ms:.1f}", details.replace("\n", " ")])
 

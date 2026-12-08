@@ -400,7 +400,7 @@ def test_profile_lines_mark_manual_memory_and_hint_at_vram_when_no_gpu_is_found(
     assert "pass --vram" not in manual
 
 
-def test_format_table_plain_is_ascii_only_and_keeps_columns_aligned():
+def test_format_table_is_ascii_only_and_keeps_columns_aligned():
     quants = [
         QuantOption("Q8_0", int(40.0 * GIB), ("q8.gguf",)),  # OOM
         QuantOption("Q6_K", int(10.0 * GIB), ("q6.gguf",)),  # CPU_RAM
@@ -416,19 +416,13 @@ def test_format_table_plain_is_ascii_only_and_keeps_columns_aligned():
         info=info,
     )
 
-    # Default output still includes emoji and arrows.
-    default_text = rec.format_table()
-    assert not default_text.isascii()
-    assert "🧠" in default_text
-
-    # Plain output is strictly ASCII and replaces emoji with aligned ASCII tags.
-    plain_text = rec.format_table(plain=True)
-    assert plain_text.isascii()
+    text = rec.format_table()
+    assert text.isascii()
     for tag in ("[GPU]", "[SPLIT]", "[NO]"):
-        assert tag in plain_text
-    assert ">  Q4_K_M" in plain_text
+        assert tag in text
+    assert ">  Q4_K_M" in text
 
-    lines = plain_text.splitlines()
+    lines = text.splitlines()
     header = next(line for line in lines if "QUANT" in line and "QUALITY" in line)
     quality_col = header.index("QUALITY")
     speed_col = header.index("SPEED")
@@ -443,16 +437,15 @@ def test_format_table_plain_is_ascii_only_and_keeps_columns_aligned():
         assert row[speed_col] != " " and row[speed_col - 1] == " "
 
 
-def test_fit_cli_plain_flag_and_env_var(monkeypatch, capsys):
+def test_fit_cli_output_is_ascii_and_aligned(monkeypatch, capsys):
     from omnillm.__main__ import _handle_fit, build_parser
 
     parser = build_parser()
     fake_hw = _gpu(vram=8.0, free=7.5, ram=32.0, available=28.0)
     monkeypatch.setattr("omnillm.core.hardware.detect_hardware", lambda: fake_hw)
 
-    # Compatibility matrix with --plain flag is pure ASCII and keeps QUANT/EST. MEMORY aligned.
-    monkeypatch.delenv("OMNILLM_PLAIN", raising=False)
-    args = parser.parse_args(["fit", "--plain"])
+    # The compatibility matrix is pure ASCII and keeps QUANT/EST. MEMORY aligned.
+    args = parser.parse_args(["fit"])
     _handle_fit(args)
     matrix_out = capsys.readouterr().out
     assert matrix_out.isascii()
@@ -466,8 +459,7 @@ def test_fit_cli_plain_flag_and_env_var(monkeypatch, capsys):
         assert row[quant_col] != " " and row[quant_col - 1] == " "
         assert row[mem_col] != " " and row[mem_col - 1] == " "
 
-    # Single-model mode via OMNILLM_PLAIN=1 env var is also pure ASCII.
-    monkeypatch.setenv("OMNILLM_PLAIN", "1")
+    # So is the single-model table.
     args_env = parser.parse_args(["fit", "llama-3.1-8b", "--offline"])
     _handle_fit(args_env)
     single_out = capsys.readouterr().out

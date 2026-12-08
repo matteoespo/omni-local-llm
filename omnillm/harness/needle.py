@@ -49,7 +49,7 @@ class NeedleResult:
         headers = ["Depth (%)", "Words", "Result", "Latency (ms)", "Extracted Secret"]
         rows = []
         for t in self.trials:
-            status = "🎯 FOUND" if t.retrieved else "❌ MISSED"
+            status = "FOUND" if t.retrieved else "MISSED"
             excerpt = t.output[:35] + "..." if len(t.output) > 35 else t.output
             rows.append(
                 [f"{t.depth_percent}%", str(t.context_words), status, f"{t.latency_ms:.1f}", excerpt.replace("\n", " ")]

@@ -349,9 +349,9 @@ class PickReport:
             for c in measured:
                 notes = []
                 if c.passed == best_passes:
-                    notes.append("★ best quality")
+                    notes.append("best quality")
                 if c.seconds_per_task == quickest:
-                    notes.append("★ fastest")
+                    notes.append("fastest")
                 if not c.pareto:
                     notes.append("(dominated)")
                 if c.downloaded:
@@ -359,7 +359,7 @@ class PickReport:
                 memory = "?" if c.memory_gb is None else f"{'' if c.memory_exact else '~'}{c.memory_gb:.1f} GB"
                 rows.append(
                     [
-                        "→" if c is self.recommended else " ",
+                        ">" if c is self.recommended else " ",
                         c.ref,
                         c.quant.quant if c.quant else "?",
                         c.placement,

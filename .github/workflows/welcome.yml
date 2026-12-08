@@ -19,11 +19,11 @@ jobs:
         with:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
           issue_message: |
-            👋 Welcome to **Omni-Local-LLM**, @${{ github.actor }}! Thanks for opening your first issue.
+            Welcome to **Omni-Local-LLM**, @${{ github.actor }}! Thanks for opening your first issue.
 
             A maintainer will review this soon. In the meantime:
             - Make sure you've filled out all the required fields in the issue template
             - Check the [README](https://github.com/matteoespo/omni-local-llm#readme) for common setup steps
             - Browse [existing issues](https://github.com/matteoespo/omni-local-llm/issues) for related discussions
 
-            We appreciate your contribution! 🙏
+            We appreciate your contribution!

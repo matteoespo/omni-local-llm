@@ -172,7 +172,7 @@ def test_download_rechecks_fit_and_accounts_real_sizes(clock: Clock):
     assert server.pulled == ["bulky:8b"]
     assert (bulky.downloaded, bulky.installed, bulky.status) == (True, True, "pending")
     assert fresh.status == "failed" and fresh.reason == "download failed: Ollama error: connection reset"
-    assert lines[0] == "⬇️  [1/2] bulky:8b (~5.0 GB)"
+    assert lines[0] == "[1/2] bulky:8b (~5.0 GB)"
     progress = [line.strip() for line in lines if "%" in line]
     # Measured against the expected 5 GB: finishing a layer is never reported as "100%".
     assert progress[0] == "0%  0.0/~5.0 GB" and progress[-1].startswith("40%  2.0/~5.0 GB")
@@ -301,10 +301,10 @@ def test_cli_suggest_pull_downloads_measures_and_cleans_up(
     out, err = capsys.readouterr()
     # 6 GB: bulky (5 GB) first, then fresh (2 GB) no longer fits.
     assert server.pulled == ["bulky:8b"]
-    assert "Will download (~5.0 GB, 500 GB free):" in err and "⬇️  [1/1] bulky:8b" in err
+    assert "Will download (~5.0 GB, 500 GB free):" in err and "[1/1] bulky:8b" in err
     assert "Recommended (quality): ollama/small:1b." in out  # small and bulky both pass 2/3; small is faster
     assert "Suggested, but not downloaded (over --disk-budget or --max-candidates): fresh:3b (~2.0 GB)" in out
-    assert "🧹 Removed 1 downloaded model(s) that didn't win (~5.0 GB): bulky:8b" in err
+    assert "Removed 1 downloaded model(s) that didn't win (~5.0 GB): bulky:8b" in err
     assert server.deleted == ["bulky:8b"] and "small:1b" in server.models
 
 
@@ -322,7 +322,7 @@ def test_cli_keep_and_json(
     rows = {row["ref"]: row for row in data["candidates"]}
     assert rows["ollama/bulky:8b"]["downloaded"] and not rows["ollama/bulky:8b"]["removed"]
     assert rows["ollama/fresh:3b"]["suggested"] and rows["ollama/fresh:3b"]["download_gb"] == 2.0
-    assert server.deleted == [] and "📦 Downloaded and kept: bulky:8b, fresh:3b" in err
+    assert server.deleted == [] and "Downloaded and kept: bulky:8b, fresh:3b" in err
 
 
 def test_cli_pull_flag_errors(

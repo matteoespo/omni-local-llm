@@ -1,6 +1,5 @@
 import argparse
 import json
-import os
 import sys
 from collections.abc import Iterator
 from pathlib import Path
@@ -16,7 +15,7 @@ from omnillm.harness.needle import NeedleHarness
 
 def _describe_target(manager: LocalLLMManager, args: argparse.Namespace) -> str:
     target = manager.resolve(args.model, args.backend)
-    return f"{target.alias} → {target.ref}" if target.alias else target.ref
+    return f"{target.alias} -> {target.ref}" if target.alias else target.ref
 
 
 def _handle_chat(args: argparse.Namespace, manager: LocalLLMManager) -> None:
@@ -28,7 +27,7 @@ def _handle_chat(args: argparse.Namespace, manager: LocalLLMManager) -> None:
         max_tokens_budget=args.max_tokens,
     )
 
-    print(f"🤖 Omni-Local-LLM Interactive Chat [{_describe_target(manager, args)}]")
+    print(f"Omni-Local-LLM Interactive Chat [{_describe_target(manager, args)}]")
     print("Commands: /clear, /reset [prompt], /tokens, /system <prompt>, /exit\n")
 
     options: dict[str, Any] = {}
@@ -49,22 +48,22 @@ def _handle_chat(args: argparse.Namespace, manager: LocalLLMManager) -> None:
                 return
             if user_input == "/clear":
                 session.clear()
-                print("🧹 Chat history cleared (system prompt preserved).\n")
+                print("Chat history cleared (system prompt preserved).\n")
                 continue
             if user_input.startswith("/reset"):
                 parts = user_input.split(" ", 1)
                 new_sys = parts[1] if len(parts) > 1 else None
                 session.reset(new_sys)
-                print("🔄 Session reset.\n")
+                print("Session reset.\n")
                 continue
             if user_input == "/tokens":
-                print(f"📊 Stored Turns: {session.turn_count} | Estimated Tokens: {session.estimated_tokens}\n")
+                print(f"Stored Turns: {session.turn_count} | Estimated Tokens: {session.estimated_tokens}\n")
                 continue
             if user_input.startswith("/system"):
                 parts = user_input.split(" ", 1)
                 if len(parts) > 1:
                     session.reset(parts[1])
-                    print(f"⚙️ System prompt updated to: {parts[1]}\n")
+                    print(f"System prompt updated to: {parts[1]}\n")
                 else:
                     print(f"Current system prompt: {session.system_prompt}\n")
                 continue
@@ -89,7 +88,7 @@ def _handle_chat(args: argparse.Namespace, manager: LocalLLMManager) -> None:
             print("\nExiting chat...")
             return
         except Exception as error:
-            print(f"\n❌ Error: {error}\n", file=sys.stderr)
+            print(f"\nError: {error}\n", file=sys.stderr)
 
 
 def _handle_run(args: argparse.Namespace, manager: LocalLLMManager) -> None:
@@ -269,10 +268,10 @@ def _serve_api_key(args: argparse.Namespace) -> str | None:
         try:
             key = Path(key_file).read_text(encoding="utf-8").strip()
         except OSError as error:
-            print(f"❌ Cannot read --api-key-file: {error}", file=sys.stderr)
+            print(f"Error: Cannot read --api-key-file: {error}", file=sys.stderr)
             sys.exit(2)
         if not key:
-            print(f"❌ --api-key-file {key_file} is empty.", file=sys.stderr)
+            print(f"Error: --api-key-file {key_file} is empty.", file=sys.stderr)
             sys.exit(2)
         return key
     key = os.environ.get(API_KEY_ENV, "").strip()
@@ -280,7 +279,7 @@ def _serve_api_key(args: argparse.Namespace) -> str | None:
         return key
     if args.host not in LOOPBACK_HOSTS:
         print(
-            f"⚠️  No API key set while listening on {args.host}: anyone who can reach this port can use your models. "
+            f"Warning: No API key set while listening on {args.host}: anyone who can reach this port can use your models. "
             "Set OMNILLM_API_KEY or pass --api-key-file.",
             file=sys.stderr,
         )
@@ -304,7 +303,7 @@ def _serve_allowed_hosts(args: argparse.Namespace) -> list[str] | None:
     if host in ("0.0.0.0", "::", ""):
         names = [*LOOPBACK_HOSTS, socket.gethostname()]
         print(
-            f"⚠️  Listening on all interfaces. Accepting Host headers: {', '.join(names)}. "
+            f"Warning: Listening on all interfaces. Accepting Host headers: {', '.join(names)}. "
             "Add --allowed-host <name-or-IP> for each address clients use (or '*' to accept any).",
             file=sys.stderr,
         )
@@ -312,19 +311,11 @@ def _serve_allowed_hosts(args: argparse.Namespace) -> list[str] | None:
     return [*LOOPBACK_HOSTS, host]
 
 
-def _fit_plain_mode(args: argparse.Namespace) -> bool:
-    if getattr(args, "plain", False):
-        return True
-    return os.environ.get("OMNILLM_PLAIN", "").strip().lower() in ("1", "true", "yes")
-
-
 def _handle_fit(args: argparse.Namespace, manager: LocalLLMManager | None = None) -> None:
     from omnillm.core.errors import OmniLLMError
     from omnillm.core.fit import alias_snippet, analyze_model_fit, pull_quant, save_alias, select_result
-    from omnillm.core.hardware import QuantFitStatus, plain_status_tag, suggest_models_for_hardware
+    from omnillm.core.hardware import QuantFitStatus, status_tag, suggest_models_for_hardware
 
-    plain = _fit_plain_mode(args)
-    ok, err = ("", "Error: ") if plain else ("✅ ", "❌ ")
     hardware = _hardware_from_args(args)
 
     if not args.model:
@@ -333,39 +324,22 @@ def _handle_fit(args: argparse.Namespace, manager: LocalLLMManager | None = None
             print(json.dumps({"hardware": hardware.to_dict(), "suggestions": suggestions}, indent=2))
             return
 
-        width = 84 if plain else 78
-        print("\n".join(hardware.profile_lines(width=width, plain=plain)))
+        width = 84
+        print("\n".join(hardware.profile_lines(width=width)))
         print("-" * width)
-        print(
-            "\nModel Compatibility Matrix for Your Machine:"
-            if plain
-            else "\n🚀 Model Compatibility Matrix for Your Machine:"
-        )
-        fit_width = 40 if plain else 34
-        print(f"{'MODEL':<20} {'SIZE':<8} {'FIT TARGET':<{fit_width}} {'QUANT':<10} {'EST. MEMORY'}")
+        print("\nModel Compatibility Matrix for Your Machine:")
+        print(f"{'MODEL':<20} {'SIZE':<8} {'FIT TARGET':<40} {'QUANT':<10} {'EST. MEMORY'}")
         print("-" * width)
         for s in suggestions:
             target_str = str(s["target"])
             if target_str == QuantFitStatus.PARTIAL.value:
                 target_str = f"GPU+CPU ({s['n_gpu_layers']} layers on GPU)"
-            if plain:
-                tag = plain_status_tag(QuantFitStatus(s["target"]))
-                fit_cell = f"{tag:<7} {target_str:<32}"
-            else:
-                icon = (
-                    "✅"
-                    if s["target"] in (QuantFitStatus.GPU_FULL.value, QuantFitStatus.METAL_UNIFIED.value)
-                    else ("⚠️" if s["can_fit"] else "❌")
-                )
-                fit_cell = f"{icon + ' ' + target_str:<34}"
+            fit_cell = f"{status_tag(QuantFitStatus(s['target'])):<7} {target_str:<32}"
             print(
                 f"{s['model']:<20} {s['params']:<8} {fit_cell} {s['recommended_quant'] or 'N/A':<10} {s['required_gb']:.2f} GB"
             )
         print("-" * width)
-        tip_prefix = "Tip:" if plain else "💡 Tip:"
-        print(
-            f"\n{tip_prefix} Run 'omnillm fit <model>' with a Hugging Face repo (e.g. unsloth/Qwen3-8B-GGUF), an installed"
-        )
+        print("\nTip: Run 'omnillm fit <model>' with a Hugging Face repo (e.g. unsloth/Qwen3-8B-GGUF), an installed")
         print("   Ollama model, a config alias, or a .gguf file for an exact per-quant breakdown.")
         return
 
@@ -380,22 +354,22 @@ def _handle_fit(args: argparse.Namespace, manager: LocalLLMManager | None = None
             param_count_b=args.params,
         )
     except (OmniLLMError, ValueError) as error:
-        print(f"{err}{error}", file=sys.stderr)
+        print(f"Error: {error}", file=sys.stderr)
         sys.exit(1)
 
     pull = getattr(args, "pull", False)
     quant = getattr(args, "quant", None)
     alias_name = getattr(args, "save_alias", None)
     if not args.json:
-        print("\n" + rec.format_table(plain=plain) + "\n")
+        print("\n" + rec.format_table() + "\n")
     if alias_name and not pull:
         try:
             result = select_result(rec, quant)
             saved = save_alias(rec, result, alias_name, _alias_config_path(args))
         except (OmniLLMError, ValueError) as error:
-            print(f"{err}{error}", file=sys.stderr)
+            print(f"Error: {error}", file=sys.stderr)
             sys.exit(1)
-        print(f"{ok}Saved alias '{alias_name}' ({result.quant}) to {_display_path(saved)}. It downloads on first use:")
+        print(f"Saved alias '{alias_name}' ({result.quant}) to {_display_path(saved)}. It downloads on first use:")
         print(f'   omnillm run --model {alias_name} "Hello!"')
         return
     if not pull:
@@ -403,30 +377,28 @@ def _handle_fit(args: argparse.Namespace, manager: LocalLLMManager | None = None
             print(json.dumps(rec.to_dict(), indent=2))
         elif rec.source == "huggingface-gguf" and rec.recommended is not None:
             print(
-                f"{'' if plain else '⬇️  '}Download it with: omnillm fit {args.model} --pull --save-alias <name>"
+                f"Download it with: omnillm fit {args.model} --pull --save-alias <name>"
                 + (f" --context {rec.context_length}" if args.context else "")
             )
         return
 
     try:
-        path, result = pull_quant(
-            rec, quant, progress=lambda name: print(f"{'' if plain else '⬇️  '}Downloading {name} ...", file=sys.stderr)
-        )
+        path, result = pull_quant(rec, quant, progress=lambda name: print(f"Downloading {name} ...", file=sys.stderr))
     except (OmniLLMError, ValueError) as error:
-        print(f"{err}{error}", file=sys.stderr)
+        print(f"Error: {error}", file=sys.stderr)
         sys.exit(1)
 
     if args.json:
         print(json.dumps({**rec.to_dict(), "downloaded": {"quant": result.quant, "path": str(path)}}, indent=2))
         return
-    print(f"{ok}{result.quant} downloaded to {_display_path(path)}\n")
+    print(f"{result.quant} downloaded to {_display_path(path)}\n")
     if alias_name:
         try:
             saved = save_alias(rec, result, alias_name, _alias_config_path(args))
         except (OmniLLMError, ValueError) as error:
-            print(f"{err}{error}", file=sys.stderr)
+            print(f"Error: {error}", file=sys.stderr)
             sys.exit(1)
-        print(f"{ok}Saved alias '{alias_name}' to {_display_path(saved)}. Run it with:")
+        print(f"Saved alias '{alias_name}' to {_display_path(saved)}. Run it with:")
         print(f'   omnillm run --model {alias_name} "Hello!"')
         return
     print("Use it:")
@@ -470,7 +442,7 @@ def _hardware_from_args(args: argparse.Namespace) -> HardwareProfile:
             unified=getattr(args, "unified", False),
         )
     except ValueError as error:
-        print(f"{'Error: ' if _fit_plain_mode(args) else '❌ '}{error}", file=sys.stderr)
+        print(f"Error: {error}", file=sys.stderr)
         sys.exit(2)
 
 
@@ -488,7 +460,7 @@ def _confirm(question: str, assume_yes: bool) -> bool:
     if assume_yes:
         return True
     if not sys.stdin.isatty():
-        print("❌ Downloads need confirmation: add --yes to run without a terminal.", file=sys.stderr)
+        print("Error: Downloads need confirmation: add --yes to run without a terminal.", file=sys.stderr)
         sys.exit(2)
     return input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
 
@@ -500,7 +472,7 @@ def _pick_refs(args: argparse.Namespace, manager: LocalLLMManager) -> list[str]:
     refs = refs or discover_candidates(manager)
     if not refs and not args.suggest:
         print(
-            "❌ No candidates: no aliases in your config and no installed Ollama models "
+            "Error: No candidates: no aliases in your config and no installed Ollama models "
             "(is `ollama serve` running?). Pass --models to list them, or --suggest to see models worth downloading.",
             file=sys.stderr,
         )
@@ -542,7 +514,7 @@ def _print_pick_plan(
 
 def _suite_error(error: Exception) -> NoReturn:
     hint = " (or try the built-in one: --suite starter)" if isinstance(error, FileNotFoundError) else ""
-    print(f"❌ Cannot load suite: {error}{hint}", file=sys.stderr)
+    print(f"Error: Cannot load suite: {error}{hint}", file=sys.stderr)
     sys.exit(2)
 
 
@@ -565,14 +537,15 @@ def _handle_pick(args: argparse.Namespace, manager: LocalLLMManager) -> None:
     except (OSError, ValueError, ImportError) as error:
         _suite_error(error)
     if not test_cases:
-        print(f"❌ Suite {args.suite} has no test cases.", file=sys.stderr)
+        print(f"Error: Suite {args.suite} has no test cases.", file=sys.stderr)
         sys.exit(2)
     if args.pull and not args.suggest:
-        print("❌ --pull downloads suggested models: add --suggest.", file=sys.stderr)
+        print("Error: --pull downloads suggested models: add --suggest.", file=sys.stderr)
         sys.exit(2)
     if args.pull and args.disk_budget is None:
         print(
-            "❌ --pull needs --disk-budget (e.g. --disk-budget 20GB): the most this run may download.", file=sys.stderr
+            "Error: --pull needs --disk-budget (e.g. --disk-budget 20GB): the most this run may download.",
+            file=sys.stderr,
         )
         sys.exit(2)
 
@@ -583,7 +556,7 @@ def _handle_pick(args: argparse.Namespace, manager: LocalLLMManager) -> None:
     assert hardware is not None  # set by plan()
     if harness.reclaimed_vram_gb >= 0.1:
         print(
-            f"ℹ️  Counting {harness.reclaimed_vram_gb:.1f} GB of VRAM held by models Ollama has loaded as free: "
+            f"Note: Counting {harness.reclaimed_vram_gb:.1f} GB of VRAM held by models Ollama has loaded as free: "
             "Ollama unloads them when the next model needs the room.",
             file=sys.stderr,
         )
@@ -596,7 +569,7 @@ def _handle_pick(args: argparse.Namespace, manager: LocalLLMManager) -> None:
                 manager, hardware, candidates, context_length=args.context, kv_cache_type=args.kv_cache, backend=backend
             )
         except OmniLLMError as error:
-            print(f"❌ Cannot suggest models: {error}", file=sys.stderr)
+            print(f"Error: Cannot suggest models: {error}", file=sys.stderr)
             sys.exit(1)
         if args.disk_budget is not None:
             select_downloads(suggestions, args.disk_budget)
@@ -611,7 +584,7 @@ def _handle_pick(args: argparse.Namespace, manager: LocalLLMManager) -> None:
     if args.dry_run or not runnable or (downloads and not args.pull):
         _print_pick_plan(args, candidates, hardware, len(test_cases), download_gb, free_gb)
         if not runnable:
-            print("❌ Nothing to measure: no candidate fits this machine.", file=sys.stderr)
+            print("Error: Nothing to measure: no candidate fits this machine.", file=sys.stderr)
             sys.exit(1)
         return
 
@@ -619,7 +592,7 @@ def _handle_pick(args: argparse.Namespace, manager: LocalLLMManager) -> None:
     if downloads:
         if free_gb is not None and free_gb - download_gb < MIN_FREE_DISK_GB:
             print(
-                f"❌ Not enough disk space: the downloads need ~{download_gb:.1f} GB and {free_gb:.1f} GB is free "
+                f"Error: Not enough disk space: the downloads need ~{download_gb:.1f} GB and {free_gb:.1f} GB is free "
                 f"(pick keeps {MIN_FREE_DISK_GB:.0f} GB spare). Lower --disk-budget.",
                 file=sys.stderr,
             )
@@ -679,7 +652,7 @@ def _handle_pick(args: argparse.Namespace, manager: LocalLLMManager) -> None:
         try:
             saved = save_pick_alias(winner, args.context, args.save_alias, _alias_config_path(args))
         except (OmniLLMError, ValueError, TypeError) as error:
-            print(f"❌ {error}", file=sys.stderr)
+            print(f"Error: {error}", file=sys.stderr)
             sys.exit(1)
 
     if args.json:
@@ -689,7 +662,7 @@ def _handle_pick(args: argparse.Namespace, manager: LocalLLMManager) -> None:
     else:
         print("\n" + report.format_table() + "\n")
         if saved is not None:
-            print(f"✅ Saved alias '{args.save_alias}' to {_display_path(saved)}. Run it with:")
+            print(f"Saved alias '{args.save_alias}' to {_display_path(saved)}. Run it with:")
             print(f'   omnillm run --model {args.save_alias} "Hello!"')
         elif winner is not None:
             table = pick_alias_table(winner, args.context, "picked")
@@ -697,7 +670,7 @@ def _handle_pick(args: argparse.Namespace, manager: LocalLLMManager) -> None:
             print("  " + table.replace("\n", "\n  ") + "\n")
     _report_downloads(candidates, winner, removed, remove_errors)
     if args.save_alias and winner is None:
-        print("❌ Nothing saved: there is no recommendation.", file=sys.stderr)
+        print("Error: Nothing saved: there is no recommendation.", file=sys.stderr)
         sys.exit(1)
 
 
@@ -706,16 +679,14 @@ def _report_downloads(candidates: list[Any], winner: Any, removed: list[Any], er
     if removed:
         freed = sum(c.download_gb or 0.0 for c in removed)
         names = ", ".join(c.target.model for c in removed)
-        print(
-            f"🧹 Removed {len(removed)} downloaded model(s) that didn't win (~{freed:.1f} GB): {names}", file=sys.stderr
-        )
+        print(f"Removed {len(removed)} downloaded model(s) that didn't win (~{freed:.1f} GB): {names}", file=sys.stderr)
         print("   Get one back with `ollama pull <model>`, or rerun with --keep to keep them.", file=sys.stderr)
     for candidate, error in errors:
         model = candidate.target.model
-        print(f"⚠️  Couldn't remove {model}: {error}. Remove it with: ollama rm {model}", file=sys.stderr)
+        print(f"Warning: Couldn't remove {model}: {error}. Remove it with: ollama rm {model}", file=sys.stderr)
     kept = [c.target.model for c in candidates if c.downloaded and not c.removed]
     if kept:
-        print(f"📦 Downloaded and kept: {', '.join(kept)}", file=sys.stderr)
+        print(f"Downloaded and kept: {', '.join(kept)}", file=sys.stderr)
 
 
 def _display_path(path: Path) -> str:
@@ -881,11 +852,6 @@ def build_parser() -> argparse.ArgumentParser:
         help="Save the recommended (or --quant) GGUF as an alias in your omnillm.toml (Hugging Face repos)",
     )
     fit_p.add_argument("--params", type=float, help="Explicit parameter count in billions (overrides auto-detection)")
-    fit_p.add_argument(
-        "--plain",
-        action="store_true",
-        help="Plain ASCII output without emoji for aligned columns (also enabled by OMNILLM_PLAIN=1)",
-    )
     fit_p.add_argument("--json", action="store_true", help="Output raw JSON analysis")
 
     # 8. Pick (fit + eval + bench on the models you have)
@@ -982,7 +948,7 @@ def main() -> None:
     try:
         manager = build_manager(args)
     except ConfigError as error:
-        print(f"❌ Config error: {error}", file=sys.stderr)
+        print(f"Error: Config error: {error}", file=sys.stderr)
         sys.exit(2)
 
     if args.subcommand == "chat":

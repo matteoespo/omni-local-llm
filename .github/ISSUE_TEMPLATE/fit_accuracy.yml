@@ -1,4 +1,4 @@
-name: 📏 fit accuracy report
+name: fit accuracy report
 description: Share how omnillm fit's predictions compare with real memory use on your hardware
 title: "[fit accuracy]: <GPU> / <model>"
 labels: ["fit-accuracy"]

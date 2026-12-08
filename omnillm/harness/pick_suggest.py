@@ -210,7 +210,7 @@ def download_candidates(
             candidate.status = "skipped"
             candidate.reason = f"~{size:.1f} GB download doesn't fit in the rest of --disk-budget"
             continue
-        say(f"⬇️  [{index}/{len(queue)}] {candidate.target.model} (~{size:.1f} GB)")
+        say(f"[{index}/{len(queue)}] {candidate.target.model} (~{size:.1f} GB)")
         adapter: Any = manager._get_backend(candidate.target.backend)
         progress_line = _DownloadProgress(say, int(size * 1e9))
         try:

@@ -1,12 +1,12 @@
 # Contributing to Omni-Local-LLM
 
-Thank you for your interest in contributing to **Omni-Local-LLM**! 🎉
+Thank you for your interest in contributing to **Omni-Local-LLM**!
 
 We welcome contributions of all kinds — new backend adapters, bug fixes, documentation improvements, test coverage, and feature ideas.
 
 ---
 
-## 📋 Table of Contents
+## Table of Contents
 
 - [Code of Conduct](#code-of-conduct)
 - [Getting Started](#getting-started)
@@ -148,8 +148,8 @@ The configuration lives in [`pyproject.toml`](pyproject.toml).
 4. Keep PRs focused — one feature or fix per PR.
 5. Be responsive to review feedback.
 
-**First-time contributor?** Look for issues labeled [`good first issue`](https://github.com/matteoespo/omni-local-llm/labels/good%20first%20issue) 🏷️
+**First-time contributor?** Look for issues labeled [`good first issue`](https://github.com/matteoespo/omni-local-llm/labels/good%20first%20issue)
 
 ---
 
-Thank you for helping make Omni-Local-LLM better! 🚀
+Thank you for helping make Omni-Local-LLM better!

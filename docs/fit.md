@@ -23,20 +23,20 @@ omnillm fit unsloth/Qwen3-30B-A3B-GGUF --context 8192     # on a 4 GB GTX 1650 +
 ```
 
 ```
-🧠 Model Fit Analysis: unsloth/Qwen3-30B-A3B-GGUF
+Model Fit Analysis: unsloth/Qwen3-30B-A3B-GGUF
    30.5B params, MoE ~3.3B active, 48 layers, GQA 32/4 heads, trained ctx 40,960 | context 8,192 | KV cache f16
    Source: Hugging Face GGUF repo (exact file sizes + GGUF header)
-----------------------------------------------------------------------------------------------------
-   QUANT            BPW   WEIGHTS      KV     TOTAL  FIT                                QUALITY            SPEED
-----------------------------------------------------------------------------------------------------
-   Q8_0            8.50     30.25    0.75     31.53  ❌ Insufficient Memory             Near lossless      -
+------------------------------------------------------------------------------------------------------
+   QUANT            BPW   WEIGHTS      KV     TOTAL  FIT                                  QUALITY            SPEED
+------------------------------------------------------------------------------------------------------
+   Q8_0            8.50     30.25    0.75     31.53  [NO]    Insufficient Memory          Near lossless      -
    ...
-   IQ4_XS          4.25     15.25    0.75     16.53  ❌ Insufficient Memory             Good               -
-→  Q3_K_M          3.91     13.70    0.75     14.98  ⚠️  GPU+CPU (9 layers on GPU)       Good               Good (MoE)
+   IQ4_XS          4.25     15.25    0.75     16.53  [NO]    Insufficient Memory          Good               -
+>  Q3_K_M          3.91     13.70    0.75     14.98  [SPLIT] GPU+CPU (9 layers on GPU)    Good               Good (MoE)
    ...
-💡 Recommendation:
-   Recommended: Q3_K_M → GPU + CPU with n_gpu_layers=9 of 48 (~14.98 GB total).
-   ℹ️  MoE model: only a fraction of the weights is used per token ...
+Recommendation:
+   Recommended: Q3_K_M -> GPU + CPU with n_gpu_layers=9 of 48 (~14.98 GB total).
+   Note: MoE model: only a fraction of the weights is used per token ...
 ```
 
 No install needed to try it: `uvx omni-local-llm fit <model>`.
@@ -72,8 +72,6 @@ n_gpu_layers = -1
 For an installed Ollama model, apply the plan with an alias: `n_ctx` and `n_gpu_layers` are passed to Ollama as `num_ctx` and `num_gpu` (see [Backends & config](backends.md#omnillmtoml-named-backends-and-model-aliases)).
 
 Run `omnillm fit` without arguments for a compatibility matrix of popular models on your machine (the list lives in [`omnillm/core/catalog.py`](../omnillm/core/catalog.py); [`pick --suggest`](pick.md#suggesting-models-to-download) uses it too). Set `HF_TOKEN` for gated repos and `HF_ENDPOINT` for a mirror.
-
-`--plain` (or `OMNILLM_PLAIN=1` in the environment) prints ASCII only: status tags such as `[GPU]`, `[SPLIT]`, `[CPU]` and `[NO]` instead of emoji, and `->` instead of arrows. Use it when a terminal, font or log file mangles emoji or misaligns the columns.
 
 ## Accuracy
 

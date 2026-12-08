@@ -11,14 +11,14 @@ omnillm pick --suite my_tasks.jsonl   # your own tasks: that's where it pays off
 Candidates (GTX 1650 4 GB, 15 GB RAM, context 4,096), suite: starter (6 cases)
 
   MODEL                   QUANT  PLACEMENT       MEMORY PASS PER TASK  TTFT TOK/S
-  ollama/qwen2.5:7b       Q4_K_M GPU+CPU (17/28) 5.1 GB  6/6    1.4 s 86 ms  14.1 ★ best quality
-  ollama/granite4.2:3b    Q4_K_M GPU             2.9 GB  6/6    3.6 s 30 ms  51.9 ★ best quality
-  ollama/qwen3:4b         Q4_K_M GPU             3.4 GB  6/6   12.6 s 39 ms  43.4 ★ best quality  (dominated)
-→ ollama/llama3.2:3b      Q4_K_M GPU             2.8 GB  5/6    0.4 s 32 ms  54.9
+  ollama/qwen2.5:7b       Q4_K_M GPU+CPU (17/28) 5.1 GB  6/6    1.4 s 86 ms  14.1 best quality
+  ollama/granite4.2:3b    Q4_K_M GPU             2.9 GB  6/6    3.6 s 30 ms  51.9 best quality
+  ollama/qwen3:4b         Q4_K_M GPU             3.4 GB  6/6   12.6 s 39 ms  43.4 best quality  (dominated)
+> ollama/llama3.2:3b      Q4_K_M GPU             2.8 GB  5/6    0.4 s 32 ms  54.9
   ollama/phi4-mini:latest Q4_K_M GPU             3.3 GB  5/6    0.4 s 34 ms  44.3 (dominated)
   ollama/phi3:latest      Q4_0   GPU+CPU (26/32) 4.0 GB  5/6    0.4 s 60 ms  33.0 (dominated)
   ollama/llama3.1:latest  Q4_K_M GPU+CPU (18/32) 5.6 GB  5/6    1.4 s 91 ms  13.5 (dominated)
-  ollama/moondream:latest Q4_0   GPU             2.9 GB  2/6    0.2 s 18 ms 110.2 ★ fastest
+  ollama/moondream:latest Q4_0   GPU             2.9 GB  2/6    0.2 s 18 ms 110.2 fastest
 
 Not measured:
   ollama/nomic-embed-text:latest: embedding model (can't chat)

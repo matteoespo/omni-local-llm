@@ -284,7 +284,7 @@ def test_run_measures_ranks_and_recommends(clock: Clock):
     assert any("left" in line for line in progress)
 
     table = report.format_table()
-    assert "→ ollama/small:1b" in table and "★ best quality" in table and "★ fastest" in table
+    assert "> ollama/small:1b" in table and "best quality" in table and "fastest" in table
     assert "Not measured:" in table and "ollama/broken:3b: Ollama error: out of memory" in table
     assert "Recommended (balanced): ollama/small:1b." in table
 
@@ -373,7 +373,7 @@ def test_cli_pick_prints_the_table_and_saves_the_winner(
     out, err = capsys.readouterr()
     assert "Measuring 2 candidate(s)" in err and "[2/2] ollama/small:1b" in err
     assert "Recommended (quality): ollama/big:7b." in out
-    assert "✅ Saved alias 'best'" in out
+    assert "Saved alias 'best'" in out
     [alias] = load_config(config).aliases
     assert (alias.name, alias.backend, alias.model) == ("best", "ollama", "big:7b")
 
