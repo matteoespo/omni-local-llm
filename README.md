@@ -13,31 +13,9 @@
   <a href="https://github.com/matteoespo/omni-local-llm/blob/main/LICENSE"><img src="https://img.shields.io/github/license/matteoespo/omni-local-llm?color=green" alt="License"></a>
 </p>
 
-```
-$ uvx omni-local-llm fit unsloth/Qwen3-8B-GGUF --context 8192      # GTX 1650 (4 GB VRAM), 16 GB RAM
-
-Model Fit Analysis: unsloth/Qwen3-8B-GGUF
-   8.2B params, 36 layers, GQA 32/8 heads, trained ctx 40,960 | context 8,192 | KV cache f16
-   Source: Hugging Face GGUF repo (exact file sizes + GGUF header)
-------------------------------------------------------------------------------------------------------
-   QUANT            BPW   WEIGHTS      KV     TOTAL  FIT                                  QUALITY            SPEED
-------------------------------------------------------------------------------------------------------
-   BF16           16.00     15.26    1.12     17.00  [NO]    Insufficient Memory          Full precision     -
-   ...
-   Q5_K_S          5.54      5.33    1.12      7.06  [SPLIT] GPU+CPU (15 layers on GPU)   Very high          Slow-medium
-   Q4_1            5.00      4.89    1.12      6.62  [SPLIT] GPU+CPU (16 layers on GPU)   High (sweet spot)  Slow-medium
->  UD-Q4_K_XL      4.85      4.78    1.12      6.52  [SPLIT] GPU+CPU (17 layers on GPU)   High (sweet spot)  Slow-medium
-   Q4_K_M          4.85      4.68    1.12      6.42  [SPLIT] GPU+CPU (17 layers on GPU)   High (sweet spot)  Slow-medium
-   ...
-   UD-IQ1_S        1.56      2.12    1.12      3.85  [SPLIT] GPU+CPU (31 layers on GPU)   Heavy loss         Medium
-------------------------------------------------------------------------------------------------------
-  > recommended   ~ estimated size   (sizes in GB)
-
-Recommendation:
-   Recommended: UD-Q4_K_XL -> GPU + CPU with n_gpu_layers=17 of 36 (~6.52 GB total).
-
-Download it with: omnillm fit unsloth/Qwen3-8B-GGUF --pull --save-alias <name> --context 8192
-```
+<p align="center">
+  <img src="docs/assets/demo.svg" width="100%" alt="Terminal demo: omnillm fit shows which quantization of Qwen3-8B fits a 4 GB GPU (UD-Q4_K_XL with 17 of 36 layers on the GPU), then downloads a small model with --pull --save-alias and runs it">
+</p>
 
 ## Try it (no install)
 
@@ -134,24 +112,9 @@ omnillm eval --model coder --suite my_tests.jsonl    # regex, JSON Schema, JSON 
 omnillm eval --model coder --needle                  # needle-in-a-haystack retrieval
 ```
 
-```
-$ omnillm pick --suite starter                         # 8 installed Ollama models, GTX 1650 laptop
-
-Candidates (NVIDIA GeForce GTX 1650 4 GB, 15 GB RAM, context 4,096), suite: starter (6 cases)
-
-  MODEL                   QUANT  PLACEMENT       MEMORY PASS PER TASK  TTFT TOK/S
-  ollama/qwen2.5:7b       Q4_K_M GPU+CPU (17/28) 5.1 GB  6/6    1.3 s 79 ms  14.6 best quality
-  ollama/granite4.2:3b    Q4_K_M GPU             2.9 GB  6/6    3.7 s 38 ms  51.7 best quality
-  ollama/qwen3:4b         Q4_K_M GPU             3.4 GB  6/6   12.8 s 41 ms  43.0 best quality  (dominated)
-> ollama/llama3.2:3b      Q4_K_M GPU             2.8 GB  5/6    0.4 s 32 ms  55.0
-  ollama/phi4-mini:latest Q4_K_M GPU             3.3 GB  5/6    0.4 s 37 ms  43.9 (dominated)
-  ollama/phi3:latest      Q4_0   GPU+CPU (26/32) 4.0 GB  5/6    0.4 s 59 ms  34.4 (dominated)
-  ollama/llama3.1:latest  Q4_K_M GPU+CPU (18/32) 5.6 GB  5/6    1.5 s 90 ms  12.6 (dominated)
-  ollama/moondream:latest Q4_0   GPU             2.9 GB  2/6    0.2 s 19 ms 111.1 fastest
-
-Recommended (balanced): ollama/llama3.2:3b. 5/6 is within the tie margin (±1) of the best
-(ollama/qwen2.5:7b, 6/6), and it is 3.3× faster.
-```
+<p align="center">
+  <img src="docs/assets/pick-demo.svg" width="100%" alt="Terminal demo: omnillm pick --suite starter ranks 8 installed Ollama models on a GTX 1650. qwen2.5:7b, granite4.2:3b and qwen3:4b pass 6/6 (qwen3 takes 12.8 s per task because it reasons first); llama3.2:3b passes 5/6, within the noise margin, at 0.4 s per task and is recommended">
+</p>
 
 `pick` runs your suite and a short benchmark on every installed model that `fit` says will run, at the placement `fit` computed, and recommends one. Small suites are noisy, so pass counts within about one standard error count as ties. With `--suggest --pull`, it also downloads popular models that fit, within your disk budget, and removes the ones that don't win. → [Pick docs](docs/pick.md) · [Harness docs](docs/harness.md)
 
