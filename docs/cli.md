@@ -17,6 +17,7 @@ cat document.txt | omnillm run --model llama3 "Summarize the key points:"
 
 # 3. List aliases and the models every backend reports
 omnillm models
+omnillm models --json   # same data as JSON, for scripts
 
 # Use an alias from omnillm.toml, or any OpenAI-compatible server without a config
 omnillm run --model coder "Write a Python function that reverses a string."
