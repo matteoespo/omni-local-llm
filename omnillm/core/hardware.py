@@ -4,6 +4,7 @@ import re
 import shutil
 import subprocess
 import sys
+from collections import Counter
 from dataclasses import asdict, dataclass, field, replace
 from enum import StrEnum
 from typing import Any
@@ -153,6 +154,40 @@ class HardwareProfile:
         return " | ".join(parts)
 
 
+def parse_nvidia_smi_output(text: str) -> tuple[str, int, float, float] | None:
+    """Parse `nvidia-smi --query-gpu=name,memory.total,memory.free --format=csv,noheader,nounits`.
+
+    Returns `(gpu_name, gpu_count, total_vram_gb, free_vram_gb)` summed across all detected GPUs,
+    or `None` when no valid GPU rows are present.
+    """
+    names: list[str] = []
+    total_vram_gb = 0.0
+    free_vram_gb = 0.0
+
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        parts = [p.strip() for p in line.split(",")]
+        if len(parts) < 3 or not parts[0]:
+            continue
+        try:
+            total_mib = float(parts[1])
+            free_mib = float(parts[2])
+        except ValueError:
+            continue
+        names.append(parts[0])
+        total_vram_gb += total_mib / 1024.0
+        free_vram_gb += free_mib / 1024.0
+
+    if not names:
+        return None
+
+    counts = Counter(names)
+    gpu_name = " + ".join(f"{count}× {name}" if count > 1 else name for name, count in counts.items())
+    return gpu_name, len(names), total_vram_gb, free_vram_gb
+
+
 def detect_hardware() -> HardwareProfile:
     """Detects host operating system, CPU architecture, system RAM, and GPU accelerators (NVIDIA/Apple Silicon)."""
     os_name = platform.system()
@@ -232,15 +267,11 @@ def detect_hardware() -> HardwareProfile:
                 [nvidia_smi, "--query-gpu=name,memory.total,memory.free", "--format=csv,noheader,nounits"],
                 text=True,
                 timeout=3,
-            ).strip()
-            lines = [line.strip() for line in out.splitlines() if line.strip()]
-            if lines:
-                gpu_count = len(lines)
+            )
+            parsed = parse_nvidia_smi_output(out)
+            if parsed is not None:
+                gpu_name, gpu_count, total_vram_gb, free_vram_gb = parsed
                 has_cuda = True
-                first_parts = [p.strip() for p in lines[0].split(",")]
-                gpu_name = first_parts[0]
-                total_vram_gb = float(first_parts[1]) / 1024.0
-                free_vram_gb = float(first_parts[2]) / 1024.0
         except Exception:
             pass
 
@@ -689,6 +720,10 @@ def recommend_model_fit(
 
     if arch.context_length and context_length > arch.context_length:
         notes.append(f"Context {context_length:,} exceeds the model's trained context ({arch.context_length:,}).")
+    if hardware.has_cuda and hardware.gpu_count > 1:
+        notes.append(
+            f"VRAM is split across {hardware.gpu_count} GPUs; each GPU also needs its own compute buffer."
+        )
 
     return FitRecommendation(
         model_name=model_name,

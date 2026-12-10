@@ -1,9 +1,12 @@
+from unittest.mock import patch
+
 from omnillm.core.hardware import (
     HardwareProfile,
     QuantFitStatus,
     detect_hardware,
     estimate_model_memory,
     parse_model_parameter_count,
+    parse_nvidia_smi_output,
     recommend_model_fit,
     suggest_models_for_hardware,
 )
@@ -17,6 +20,64 @@ def test_detect_hardware() -> None:
     assert hw.available_ram_gb >= 0
     assert isinstance(hw.to_dict(), dict)
     assert len(hw.summary()) > 0
+
+
+def test_parse_nvidia_smi_output_single_and_multi_gpu() -> None:
+    assert parse_nvidia_smi_output("") is None
+    assert parse_nvidia_smi_output("   \n\n") is None
+
+    single = parse_nvidia_smi_output("NVIDIA GeForce RTX 3090, 24576, 23552\n")
+    assert single is not None
+    name, count, total_gb, free_gb = single
+    assert name == "NVIDIA GeForce RTX 3090"
+    assert count == 1
+    assert total_gb == pytest.approx(24.0)
+    assert free_gb == pytest.approx(23.0)
+
+    dual = parse_nvidia_smi_output(
+        "NVIDIA GeForce RTX 3090, 24576, 23552\n"
+        "NVIDIA GeForce RTX 3090, 24576, 22528\n"
+    )
+    assert dual is not None
+    name, count, total_gb, free_gb = dual
+    assert name == "2× NVIDIA GeForce RTX 3090"
+    assert count == 2
+    assert total_gb == pytest.approx(48.0)
+    assert free_gb == pytest.approx(45.0)
+
+    mixed = parse_nvidia_smi_output(
+        "NVIDIA GeForce RTX 3090, 24576, 23552\n"
+        "NVIDIA GeForce RTX 3060, 12288, 11264\n"
+    )
+    assert mixed is not None
+    name, count, total_gb, free_gb = mixed
+    assert name == "NVIDIA GeForce RTX 3090 + NVIDIA GeForce RTX 3060"
+    assert count == 2
+    assert total_gb == pytest.approx(36.0)
+    assert free_gb == pytest.approx(34.0)
+
+
+def test_detect_hardware_sums_all_nvidia_gpus_and_notes_split_vram() -> None:
+    smi_out = (
+        "NVIDIA GeForce RTX 3090, 24576, 23552\n"
+        "NVIDIA GeForce RTX 3090, 24576, 23552\n"
+    )
+    with (
+        patch("omnillm.core.hardware.shutil.which", return_value="/usr/bin/nvidia-smi"),
+        patch("omnillm.core.hardware.subprocess.check_output", return_value=smi_out),
+    ):
+        hw = detect_hardware()
+
+    assert hw.has_cuda is True
+    assert hw.gpu_count == 2
+    assert hw.gpu_name == "2× NVIDIA GeForce RTX 3090"
+    assert hw.total_vram_gb == pytest.approx(48.0)
+    assert hw.free_vram_gb == pytest.approx(46.0)
+
+    rec = recommend_model_fit("llama-3.3-70b", context_length=4096, hardware=hw)
+    assert rec.can_fit is True
+    assert rec.best_target == QuantFitStatus.GPU_FULL
+    assert any("split across 2 GPUs" in note for note in rec.notes)
 
 
 def test_parse_model_parameter_count() -> None:
