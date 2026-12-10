@@ -34,10 +34,7 @@ def test_parse_nvidia_smi_output_single_and_multi_gpu() -> None:
     assert total_gb == pytest.approx(24.0)
     assert free_gb == pytest.approx(23.0)
 
-    dual = parse_nvidia_smi_output(
-        "NVIDIA GeForce RTX 3090, 24576, 23552\n"
-        "NVIDIA GeForce RTX 3090, 24576, 22528\n"
-    )
+    dual = parse_nvidia_smi_output("NVIDIA GeForce RTX 3090, 24576, 23552\nNVIDIA GeForce RTX 3090, 24576, 22528\n")
     assert dual is not None
     name, count, total_gb, free_gb = dual
     assert name == "2× NVIDIA GeForce RTX 3090"
@@ -45,10 +42,7 @@ def test_parse_nvidia_smi_output_single_and_multi_gpu() -> None:
     assert total_gb == pytest.approx(48.0)
     assert free_gb == pytest.approx(45.0)
 
-    mixed = parse_nvidia_smi_output(
-        "NVIDIA GeForce RTX 3090, 24576, 23552\n"
-        "NVIDIA GeForce RTX 3060, 12288, 11264\n"
-    )
+    mixed = parse_nvidia_smi_output("NVIDIA GeForce RTX 3090, 24576, 23552\nNVIDIA GeForce RTX 3060, 12288, 11264\n")
     assert mixed is not None
     name, count, total_gb, free_gb = mixed
     assert name == "NVIDIA GeForce RTX 3090 + NVIDIA GeForce RTX 3060"
@@ -58,10 +52,7 @@ def test_parse_nvidia_smi_output_single_and_multi_gpu() -> None:
 
 
 def test_detect_hardware_sums_all_nvidia_gpus_and_notes_split_vram() -> None:
-    smi_out = (
-        "NVIDIA GeForce RTX 3090, 24576, 23552\n"
-        "NVIDIA GeForce RTX 3090, 24576, 23552\n"
-    )
+    smi_out = "NVIDIA GeForce RTX 3090, 24576, 23552\nNVIDIA GeForce RTX 3090, 24576, 23552\n"
     with (
         patch("omnillm.core.hardware.shutil.which", return_value="/usr/bin/nvidia-smi"),
         patch("omnillm.core.hardware.subprocess.check_output", return_value=smi_out),

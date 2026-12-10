@@ -721,9 +721,7 @@ def recommend_model_fit(
     if arch.context_length and context_length > arch.context_length:
         notes.append(f"Context {context_length:,} exceeds the model's trained context ({arch.context_length:,}).")
     if hardware.has_cuda and hardware.gpu_count > 1:
-        notes.append(
-            f"VRAM is split across {hardware.gpu_count} GPUs; each GPU also needs its own compute buffer."
-        )
+        notes.append(f"VRAM is split across {hardware.gpu_count} GPUs; each GPU also needs its own compute buffer.")
 
     return FitRecommendation(
         model_name=model_name,
