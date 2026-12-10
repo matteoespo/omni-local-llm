@@ -23,7 +23,7 @@ Candidates (GTX 1650 4 GB, 15 GB RAM, context 4,096), suite: starter (6 cases)
 Not measured:
   ollama/nomic-embed-text:latest: embedding model (can't chat)
 
-Recommended (balanced): ollama/llama3.2:3b. 5/6 is within the tie margin (±1) of the best (ollama/qwen2.5:7b, 6/6), and it is 3.5× faster.
+Recommended (balanced): ollama/llama3.2:3b. 5/6 is within the tie margin (+/-1) of the best (ollama/qwen2.5:7b, 6/6), and it is 3.5x faster.
 Pass counts within 1 of each other are within the noise of a 6-case suite. PER TASK, the speed used for ranking, is the median time to answer a case; TTFT and TOK/S come from the benchmark. Memory is the fit estimate (~ when the file size is estimated).
 ```
 *(Real output on a GTX 1650 with Ollama and the built-in `starter` suite. qwen3:4b scores 6/6 too, but it reasons before answering: 12.6 s per task.)*

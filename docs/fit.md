@@ -43,7 +43,7 @@ No install needed to try it: `uvx omni-local-llm fit <model>`.
 
 ### GPUs it can't detect, and hardware you don't have
 
-Detection covers NVIDIA GPUs (through `nvidia-smi`, first GPU only) and Apple Silicon. For anything else, or to plan a purchase, state the memory yourself:
+Detection covers NVIDIA GPUs (through `nvidia-smi`; with several cards, their VRAM is added up and a compute buffer is reserved on each) and Apple Silicon. For anything else, or to plan a purchase, state the memory yourself:
 
 ```bash
 omnillm fit unsloth/Qwen3-8B-GGUF --vram 16               # an AMD or Intel GPU with 16 GB

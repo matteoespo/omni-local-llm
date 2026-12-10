@@ -86,7 +86,7 @@ def test_balanced_takes_the_fastest_model_tied_on_quality():
     fast = measured("llama", 9, tps=55.9)  # 2 fewer passes: within the margin of a 12-case suite
     winner, reason = choose([best, fast], "balanced", margin=2)
     assert winner is fast
-    assert "within the tie margin (±2) of the best (qwen, 11/12)" in reason and "4.7× faster" in reason
+    assert "within the tie margin (+/-2) of the best (qwen, 11/12)" in reason and "4.7x faster" in reason
 
     winner, _ = choose([best, fast], "balanced", margin=1)
     assert winner is best  # outside a narrower margin, quality wins
@@ -98,7 +98,7 @@ def test_quality_takes_most_passes_and_names_a_faster_rival_within_noise():
     winner, reason = choose([best, fast], "quality", margin=2)
     assert winner is best
     assert "Highest pass rate (11/12)." in reason
-    assert "llama is 4.7× faster with 2 fewer passes, within the noise of a 12-case suite" in reason
+    assert "llama is 4.7x faster with 2 fewer passes, within the noise of a 12-case suite" in reason
 
 
 def test_exact_quality_ties_go_to_the_faster_model():
@@ -269,7 +269,7 @@ def test_run_measures_ranks_and_recommends(clock: Clock):
     assert broken.status == "failed" and "out of memory" in broken.reason
     assert missing.status == "failed" and missing.reason.startswith("not downloaded")
 
-    # 3 cases → tie margin 1, so small (2/3, 5× faster) is tied with big (3/3) on quality.
+    # 3 cases → tie margin 1, so small (2/3, 5x faster) is tied with big (3/3) on quality.
     assert report.margin == 1 and report.recommended is small
     assert big.pareto and small.pareto
 
@@ -505,6 +505,6 @@ def test_speed_is_time_per_task_so_thinking_models_rank_slow():
     mark_pareto([thinker, direct])
     assert thinker.pareto and direct.pareto  # better quality vs. much faster: both on the front
     winner, reason = choose([thinker, direct], "balanced", margin=2)
-    assert winner is direct and "40.0× faster" in reason
+    assert winner is direct and "40.0x faster" in reason
     assert choose([thinker, direct], "speed")[0] is direct  # despite its higher tok/s
     assert direct.to_dict()["seconds_per_task"] == 1.5

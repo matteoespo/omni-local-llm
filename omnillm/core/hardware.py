@@ -184,7 +184,7 @@ def parse_nvidia_smi_output(text: str) -> tuple[str, int, float, float] | None:
         return None
 
     counts = Counter(names)
-    gpu_name = " + ".join(f"{count}× {name}" if count > 1 else name for name, count in counts.items())
+    gpu_name = " + ".join(f"{count}x {name}" if count > 1 else name for name, count in counts.items())
     return gpu_name, len(names), total_vram_gb, free_vram_gb
 
 
@@ -459,9 +459,17 @@ def _usable_vram_gb(hardware: HardwareProfile) -> float:
 def plan_placement(
     weights_gb: float, kv_gb: float, overhead_gb: float, n_layers: int, hardware: HardwareProfile
 ) -> _Placement:
-    """Decides where a model runs: fully on GPU, Metal, split GPU/CPU (with a layer count), CPU, or not at all."""
+    """Decides where a model runs: fully on GPU, Metal, split GPU/CPU (with a layer count), CPU, or not at all.
+
+    With several NVIDIA GPUs, VRAM is their sum, but each card needs its own CUDA context and compute
+    buffer, and layers go whole onto one card, so each extra card costs one more `overhead_gb` and up
+    to one layer of space. Both are reserved so the estimate stays on the safe side.
+    """
     total = weights_gb + kv_gb + overhead_gb
     vram = _usable_vram_gb(hardware)
+    per_layer = (weights_gb + kv_gb) / max(n_layers, 1)
+    extra_gpus = max(hardware.gpu_count - 1, 0) if hardware.has_cuda else 0
+    gpu_overhead = overhead_gb * (1 + extra_gpus) + per_layer * extra_gpus
     ram_free = hardware.available_ram_gb * _USABLE_RAM_FRACTION
     ram_max = max(ram_free, hardware.total_ram_gb * _TOTAL_RAM_FRACTION)
 
@@ -470,14 +478,13 @@ def plan_placement(
             return ""
         return f"Needs {needed:.1f} GB of RAM but only {hardware.available_ram_gb:.1f} GB is free now; close other apps first."
 
-    if hardware.has_cuda and total <= vram:
+    if hardware.has_cuda and weights_gb + kv_gb + gpu_overhead <= vram:
         return _Placement(QuantFitStatus.GPU_FULL, True, -1, "Fits entirely in GPU VRAM.")
     if hardware.is_apple_silicon and total <= hardware.total_ram_gb * _METAL_FRACTION:
         return _Placement(QuantFitStatus.METAL_UNIFIED, True, -1, "Fits in Apple Silicon unified memory.")
 
-    if hardware.has_cuda and vram > overhead_gb and n_layers > 1:
-        per_layer = (weights_gb + kv_gb) / n_layers
-        gpu_layers = min(int((vram - overhead_gb) // per_layer), n_layers - 1)
+    if hardware.has_cuda and vram > gpu_overhead and n_layers > 1:
+        gpu_layers = min(int((vram - gpu_overhead) // per_layer), n_layers - 1)
         cpu_gb = (weights_gb + kv_gb) - gpu_layers * per_layer
         if gpu_layers >= 1 and cpu_gb <= ram_max:
             return _Placement(
@@ -721,7 +728,9 @@ def recommend_model_fit(
     if arch.context_length and context_length > arch.context_length:
         notes.append(f"Context {context_length:,} exceeds the model's trained context ({arch.context_length:,}).")
     if hardware.has_cuda and hardware.gpu_count > 1:
-        notes.append(f"VRAM is split across {hardware.gpu_count} GPUs; each GPU also needs its own compute buffer.")
+        notes.append(
+            f"VRAM is split across {hardware.gpu_count} GPUs; the estimate reserves a compute buffer and up to one layer of space on each extra card."
+        )
 
     return FitRecommendation(
         model_name=model_name,

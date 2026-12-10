@@ -37,7 +37,7 @@ def test_parse_nvidia_smi_output_single_and_multi_gpu() -> None:
     dual = parse_nvidia_smi_output("NVIDIA GeForce RTX 3090, 24576, 23552\nNVIDIA GeForce RTX 3090, 24576, 22528\n")
     assert dual is not None
     name, count, total_gb, free_gb = dual
-    assert name == "2× NVIDIA GeForce RTX 3090"
+    assert name == "2x NVIDIA GeForce RTX 3090"
     assert count == 2
     assert total_gb == pytest.approx(48.0)
     assert free_gb == pytest.approx(45.0)
@@ -61,7 +61,7 @@ def test_detect_hardware_sums_all_nvidia_gpus_and_notes_split_vram() -> None:
 
     assert hw.has_cuda is True
     assert hw.gpu_count == 2
-    assert hw.gpu_name == "2× NVIDIA GeForce RTX 3090"
+    assert hw.gpu_name == "2x NVIDIA GeForce RTX 3090"
     assert hw.total_vram_gb == pytest.approx(48.0)
     assert hw.free_vram_gb == pytest.approx(46.0)
 
@@ -292,6 +292,19 @@ def test_plan_placement_tiers():
 
     mac = HardwareProfile("Darwin", "23", "arm64", 12, 32.0, 20.0, is_apple_silicon=True)
     assert plan_placement(20.0, 1.0, 0.5, 32, mac).status == QuantFitStatus.METAL_UNIFIED
+
+
+def test_plan_placement_reserves_overhead_and_a_layer_on_each_extra_gpu():
+    # 18.5 GB fits in 19 GB of usable VRAM on one card, but two cards each need a compute
+    # buffer (0.5) and lose up to one layer (0.5) to whole-layer placement.
+    one = _gpu(vram=24.0, free=20.0)
+    two = replace(one, gpu_count=2)
+    assert plan_placement(17.5, 0.5, 0.5, 36, one).status == QuantFitStatus.GPU_FULL
+
+    split = plan_placement(17.5, 0.5, 0.5, 36, two)
+    assert split.status == QuantFitStatus.PARTIAL
+    per_layer = 18.0 / 36
+    assert split.n_gpu_layers == int((20.0 * 0.95 - 2 * 0.5 - per_layer) // per_layer)
 
 
 def test_exact_quants_recommend_best_full_gpu_option_capped_at_q8():

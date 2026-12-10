@@ -203,7 +203,7 @@ def _fastest_first(candidate: PickCandidate) -> tuple[float, float, int]:
 def _speedup(fast: PickCandidate, slow: PickCandidate) -> str:
     if not 0 < fast.seconds_per_task < math.inf or slow.seconds_per_task == math.inf:
         return "faster"
-    return f"{slow.seconds_per_task / fast.seconds_per_task:.1f}× faster"
+    return f"{slow.seconds_per_task / fast.seconds_per_task:.1f}x faster"
 
 
 def _passes(count: int) -> str:
@@ -276,7 +276,7 @@ def choose(
         return winner, reason
     leader = min(top, key=_fastest_first)
     return winner, (
-        f"{winner.passed}/{n} is within the tie margin (±{margin}) of the best ({leader.ref}, {best_passes}/{n}), "
+        f"{winner.passed}/{n} is within the tie margin (+/-{margin}) of the best ({leader.ref}, {best_passes}/{n}), "
         f"and it is {_speedup(winner, leader)}."
     )
 
