@@ -140,6 +140,7 @@ pip install "omni-local-llm[ollama,server]"   # or: uv pip install ...
 | `openai` | OpenAI-compatible servers (just `httpx`) |
 | `server` | `omnillm serve` (FastAPI) |
 | `eval` | JSON Schema checks in `omnillm eval` suites (`jsonschema`) |
+| `mcp` | `omnillm mcp` (stdio MCP server) |
 | `all` | Everything |
 
 The core package depends only on `httpx`, and `fit` works without any extras. Requires Python 3.12+.
@@ -152,8 +153,9 @@ The core package depends only on `httpx`, and `fit` works without any extras. Re
 | [Backends & config](https://github.com/matteoespo/omni-local-llm/blob/main/docs/backends.md) | OpenAI-compatible servers, `omnillm.toml`, aliases, fallbacks |
 | [Python SDK](https://github.com/matteoespo/omni-local-llm/blob/main/docs/sdk.md) | Chat, sessions, streaming, tools, structured outputs, embeddings, vision |
 | [Pick](https://github.com/matteoespo/omni-local-llm/blob/main/docs/pick.md) | `omnillm pick`: rank models on your own tasks, `--prefer`, tie margin, `--suggest --pull`, `--save-alias` |
-| [CLI](https://github.com/matteoespo/omni-local-llm/blob/main/docs/cli.md) | `chat`, `run`, `models`, `bench`, `eval`, `serve`, `fit`, `pick` |
+| [CLI](https://github.com/matteoespo/omni-local-llm/blob/main/docs/cli.md) | `chat`, `run`, `models`, `bench`, `eval`, `serve`, `fit`, `pick`, `mcp` |
 | [API server](https://github.com/matteoespo/omni-local-llm/blob/main/docs/server.md) | OpenAI SDK and curl usage, errors, host check |
+| [MCP server](https://github.com/matteoespo/omni-local-llm/blob/main/docs/mcp.md) | Read-only hardware, model fit, inventory, and candidate planning tools |
 | [Docker deployment](https://github.com/matteoespo/omni-local-llm/blob/main/docs/docker.md) | Dockerfile, docker-compose, config mounting, host Ollama, security |
 | [Benchmarks & evals](https://github.com/matteoespo/omni-local-llm/blob/main/docs/harness.md) | `BenchmarkHarness`, `EvalHarness`, `NeedleHarness` |
 | [Architecture](https://github.com/matteoespo/omni-local-llm/blob/main/docs/architecture.md) | Module map, running tests |

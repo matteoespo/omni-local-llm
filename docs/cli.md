@@ -52,9 +52,13 @@ omnillm pick --suite my_tasks.jsonl --prefer quality --save-alias best
 omnillm pick --suite my_tasks.jsonl --models coder,ollama/qwen2.5:7b --context 8192 --json
 omnillm pick --suite my_tasks.jsonl --suggest            # models worth downloading, with sizes (preview)
 omnillm pick --suite my_tasks.jsonl --suggest --pull --disk-budget 20GB   # download, measure, remove losers
+
+# 9. Start the read-only stdio MCP server
+omnillm mcp
 ```
 
 `pick` is documented in [pick.md](pick.md).
+See [MCP server setup](mcp.md) for installation and client configuration.
 
 ---
 

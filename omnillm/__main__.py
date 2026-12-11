@@ -322,6 +322,16 @@ def _serve_allowed_hosts(args: argparse.Namespace) -> list[str] | None:
     return [*LOOPBACK_HOSTS, host]
 
 
+def _handle_mcp(args: argparse.Namespace, manager: LocalLLMManager | None = None) -> None:
+    try:
+        from omnillm.mcp_server import run_mcp_server
+
+        run_mcp_server(manager if manager is not None else build_manager(args))
+    except ImportError:
+        print("The MCP server requires optional dependencies: install omni-local-llm[mcp]", file=sys.stderr)
+        sys.exit(1)
+
+
 def _handle_fit(args: argparse.Namespace, manager: LocalLLMManager | None = None) -> None:
     from omnillm.core.errors import OmniLLMError
     from omnillm.core.fit import alias_snippet, analyze_model_fit, pull_quant, save_alias, select_result
@@ -925,6 +935,11 @@ def build_parser() -> argparse.ArgumentParser:
     pick_p.add_argument("--keep", action="store_true", help="With --pull: keep downloaded models that don't win")
     pick_p.add_argument("-y", "--yes", action="store_true", help="With --pull: don't ask before downloading")
 
+    # 9. MCP server
+    subparsers.add_parser(
+        "mcp", help="Start a stdio MCP server exposing read-only fit/models/pick tools", parents=[common]
+    )
+
     # Top-level fallback arguments for backwards compatibility (e.g. `python -m omnillm --model llama3`)
     parser.add_argument("--backend", default=None, help=argparse.SUPPRESS)
     parser.add_argument("--model", help=argparse.SUPPRESS)
@@ -979,6 +994,8 @@ def main() -> None:
         _handle_fit(args, manager)
     elif args.subcommand == "pick":
         _handle_pick(args, manager)
+    elif args.subcommand == "mcp":
+        _handle_mcp(args, manager)
     else:
         # Fallback to chat if --model was provided at top-level
         if getattr(args, "model", None):
