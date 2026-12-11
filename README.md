@@ -122,9 +122,10 @@ omnillm eval --model coder --needle                  # needle-in-a-haystack retr
 
 - **Ollama / LM Studio / llama.cpp**: they run models. omnillm works *with* them, choosing the right file, putting several servers behind one API with fallbacks, and adding SDK features on top. It doesn't replace them.
 - **LiteLLM**: a gateway for 100+ (mostly cloud) providers. omnillm is local-first: it knows your hardware and GGUF files, can download and run models in-process, and enforces structured output with grammars. If you mostly route between cloud APIs, use LiteLLM.
-- **[llmfit](https://github.com/AlexsJones/llmfit)**: the popular way to browse which models fit your machine. It ranks the hundreds of models in its catalog, detects AMD, Intel and multi-GPU setups (`fit` handles several NVIDIA cards, but not AMD or Intel yet: pass `--vram`), and has a TUI. `fit` answers for the one repo or file you name, from its actual file sizes and GGUF header, with an `n_gpu_layers` value per quant, and `pick` then measures how your installed models do on your tasks. Use llmfit to find candidates and omnillm to choose between them.
+- **[llmfit](https://github.com/AlexsJones/llmfit)**: the popular way to browse which models fit your machine. It ranks the hundreds of models in its catalog, detects AMD, Intel and multi-GPU setups (`fit` handles several NVIDIA cards, but not AMD or Intel yet: pass `--vram`), and has a TUI. `fit` answers for the one repo or file you name, from its actual file sizes and GGUF header, with an `n_gpu_layers` value per quant, and `pick` then measures how your installed models do on your tasks (llmfit's `bench --quality` scores models on its own built-in role tests; `pick` runs your suite). Use llmfit to find candidates and omnillm to choose between them.
 - **[promptfoo](https://github.com/promptfoo/promptfoo)**: a general framework for testing prompts and models, which can also compare Ollama models on your test cases. `pick` is narrower and hardware-aware: it only considers models that fit, runs each at the placement `fit` computed, weighs quality against time per task and memory, and treats differences within a small suite's noise as ties.
-- **"Can I run it?" calculators**: they estimate from parameter counts. `fit` reads the actual files and headers of the repo you name, accounts for your free VRAM, and downloads the file it recommends.
+- **[llm-checker](https://github.com/signerless/llm-checker)**: recommends Ollama models for your hardware, and its `calibrate` command runs your own JSONL prompts (exact, contains and regex checks) on models you list, to build a routing policy. It's the closest thing to `pick`. `pick` adds JSON Schema, JSON value and tool-call checks, chooses the candidates that fit by itself and runs each at a computed GPU/CPU split, treats small-suite differences as ties, and can download models to try within a disk budget.
+- **"Can I run it?" calculators**: most estimate from parameter counts. [gguf-parser-go](https://github.com/gpustack/gguf-parser-go) reads GGUF headers like `fit` does and gives a detailed memory breakdown per file. `fit` reads the actual files and headers of the repo you name, accounts for your free VRAM, and downloads the file it recommends.
 
 ## Install
 
@@ -166,7 +167,10 @@ The live roadmap is in the pinned [Roadmap & feedback](https://github.com/matteo
 - [x] Server API keys, and turning off model downloads for HTTP requests ([docs](https://github.com/matteoespo/omni-local-llm/blob/main/docs/server.md#access-control))
 - [ ] AMD ROCm / Intel GPU detection in `fit` ([#26](https://github.com/matteoespo/omni-local-llm/issues/26), help wanted)
 - [x] Docker image for the API server ([#32](https://github.com/matteoespo/omni-local-llm/issues/32)) ([docs](https://github.com/matteoespo/omni-local-llm/blob/main/docs/docker.md))
-- [ ] A web version of `fit`
+- [x] `fit` uses the VRAM of all NVIDIA GPUs ([#58](https://github.com/matteoespo/omni-local-llm/pull/58), [#59](https://github.com/matteoespo/omni-local-llm/pull/59))
+- [ ] Checks for open-ended tasks in `pick`: run the model's code against your asserts, and an LLM judge
+- [ ] Compare quants, KV cache types and context sizes on your own tasks (`pick --quants Q4_K_M,Q6_K`)
+- [ ] Compute the MoE expert offload (`--n-cpu-moe`) in `fit` and use it in `pick`
 
 Ideas and bug reports are very welcome: [open an issue](https://github.com/matteoespo/omni-local-llm/issues/new/choose), ask in [Discussions](https://github.com/matteoespo/omni-local-llm/discussions), or pick up a [good first issue](https://github.com/matteoespo/omni-local-llm/labels/good%20first%20issue).
 
