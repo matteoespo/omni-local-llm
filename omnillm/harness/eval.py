@@ -61,13 +61,25 @@ class EvalTestCase:
     def __post_init__(self) -> None:
         if self.expected_schema is not None and self.expected_json_schema is not None:
             raise ValueError(f"Test '{self.name}': set expected_schema or expected_json_schema, not both.")
-        if self.expected_not_pattern is not None:
+        contains = self.expected_contains
+        if contains is not None and not (
+            isinstance(contains, str)
+            or (isinstance(contains, list) and contains and all(isinstance(item, str) for item in contains))
+        ):
+            raise ValueError(
+                f"Test '{self.name}': expected_contains must be a string or a non-empty list of strings,"
+                f" got {contains!r}"
+            )
+        for field_name in ("expected_pattern", "expected_not_pattern"):
+            pattern = getattr(self, field_name)
+            if pattern is None:
+                continue
+            if not isinstance(pattern, str):
+                raise ValueError(f"Test '{self.name}': {field_name} must be a string, got {pattern!r}")
             try:
-                re.compile(self.expected_not_pattern, flags=re.IGNORECASE)
+                re.compile(pattern, flags=re.IGNORECASE)
             except re.error as error:
-                raise ValueError(
-                    f"Test '{self.name}': invalid expected_not_pattern {self.expected_not_pattern!r}: {error}"
-                ) from error
+                raise ValueError(f"Test '{self.name}': invalid {field_name} {pattern!r}: {error}") from error
 
 
 JSONSCHEMA_MISSING = "expected_json_schema needs the jsonschema package: pip install 'omni-local-llm[eval]'"

@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -450,3 +451,26 @@ def test_builtin_starter_suite_loads_by_name_unless_a_file_has_that_name(tmp_pat
     monkeypatch.chdir(tmp_path)
     (tmp_path / "starter").write_text('{"name": "mine", "prompt": "hi"}\n')
     assert [c.name for c in EvalHarness.load_jsonl_suite("starter")] == ["mine"]
+
+
+@pytest.mark.parametrize(
+    ("field_name", "value", "message"),
+    [
+        ("expected_contains", 2024, "expected_contains must be a string or a non-empty list of strings, got 2024"),
+        ("expected_contains", ["revenue", 2024], "expected_contains must be a string or a non-empty list"),
+        ("expected_contains", [], "expected_contains must be a string or a non-empty list"),
+        ("expected_not_pattern", 5, "expected_not_pattern must be a string, got 5"),
+        ("expected_pattern", ["a"], "expected_pattern must be a string"),
+        ("expected_pattern", "(", "invalid expected_pattern '\\('"),
+    ],
+)
+def test_jsonl_suite_rejects_bad_check_values_at_load(
+    tmp_path: Path, field_name: str, value: object, message: str
+) -> None:
+    suite = tmp_path / "bad.jsonl"
+    suite.write_text(json.dumps({"name": "bad", "prompt": "p", field_name: value}) + "\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match=message) as excinfo:
+        EvalHarness.load_jsonl_suite(suite)
+
+    assert str(excinfo.value).startswith(f"{suite}:1: Test 'bad': ")

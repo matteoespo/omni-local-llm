@@ -78,7 +78,7 @@ results.print_table()
 {"name": "weather-tool", "prompt": "Weather in Oslo?", "expected_tool_call": "get_weather", "tools": [{"type": "function", "function": {"name": "get_weather", "parameters": {"type": "object", "properties": {"city": {"type": "string"}}}}}]}
 ```
 
-A schema on its own mostly shows that the backend enforced the format. Add `expected_json` to check the model actually extracted the right values. Suites are validated when loaded, so a malformed line or an invalid schema fails before any model runs, naming the file and line.
+A schema on its own mostly shows that the backend enforced the format. Add `expected_json` to check the model actually extracted the right values. Suites are validated when loaded, so a malformed line, an invalid schema or regex, or a check value of the wrong type (such as `"expected_contains": 2024` instead of `"2024"`) fails before any model runs, naming the file and line.
 
 ### Picking a model with your suite
 
