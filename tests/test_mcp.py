@@ -1,6 +1,6 @@
 import subprocess
 import sys
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 from unittest.mock import Mock, call
 
 import pytest
@@ -102,3 +102,15 @@ async def test_create_server_registers_read_only_tools() -> None:
     pick_properties = tools["pick_candidates"].inputSchema["properties"]
     assert pick_properties.keys() == {"context_length"}
     assert pick_properties["context_length"]["default"] == 4096
+
+
+def test_mcp_command_does_not_hide_unrelated_import_errors(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(sys.modules, "mcp.server.fastmcp", ModuleType("mcp.server.fastmcp"))
+
+    def broken(manager: LocalLLMManager | None = None) -> None:
+        raise ImportError("No module named 'ollama'")
+
+    monkeypatch.setattr(mcp_server, "run_mcp_server", broken)
+
+    with pytest.raises(ImportError, match="ollama"):
+        _handle_mcp(build_parser().parse_args(["mcp"]), LocalLLMManager(backends={}))

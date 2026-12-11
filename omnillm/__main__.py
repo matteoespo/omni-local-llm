@@ -323,13 +323,18 @@ def _serve_allowed_hosts(args: argparse.Namespace) -> list[str] | None:
 
 
 def _handle_mcp(args: argparse.Namespace, manager: LocalLLMManager | None = None) -> None:
-    try:
-        from omnillm.mcp_server import run_mcp_server
+    import importlib
 
-        run_mcp_server(manager if manager is not None else build_manager(args))
+    # Only a missing MCP SDK gets the install hint; any other ImportError is a real bug and should surface.
+    try:
+        importlib.import_module("mcp.server.fastmcp")
     except ImportError:
         print("The MCP server requires optional dependencies: install omni-local-llm[mcp]", file=sys.stderr)
         sys.exit(1)
+
+    from omnillm.mcp_server import run_mcp_server
+
+    run_mcp_server(manager if manager is not None else build_manager(args))
 
 
 def _handle_fit(args: argparse.Namespace, manager: LocalLLMManager | None = None) -> None:

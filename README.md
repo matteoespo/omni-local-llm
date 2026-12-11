@@ -170,6 +170,7 @@ The live roadmap is in the pinned [Roadmap & feedback](https://github.com/matteo
 - [ ] AMD ROCm / Intel GPU detection in `fit` ([#26](https://github.com/matteoespo/omni-local-llm/issues/26), help wanted)
 - [x] Docker image for the API server ([#32](https://github.com/matteoespo/omni-local-llm/issues/32)) ([docs](https://github.com/matteoespo/omni-local-llm/blob/main/docs/docker.md))
 - [x] `fit` uses the VRAM of all NVIDIA GPUs ([#58](https://github.com/matteoespo/omni-local-llm/pull/58), [#59](https://github.com/matteoespo/omni-local-llm/pull/59))
+- [x] Read-only MCP server, so coding agents can ask what fits and which models you have ([#64](https://github.com/matteoespo/omni-local-llm/issues/64)) ([docs](https://github.com/matteoespo/omni-local-llm/blob/main/docs/mcp.md))
 - [ ] Checks for open-ended tasks in `pick`: run the model's code against your asserts, and an LLM judge
 - [ ] Compare quants, KV cache types and context sizes on your own tasks (`pick --quants Q4_K_M,Q6_K`)
 - [ ] Compute the MoE expert offload (`--n-cpu-moe`) in `fit` and use it in `pick`
