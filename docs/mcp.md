@@ -39,3 +39,7 @@ For a client that uses an `mcpServers` JSON configuration, add this entry.
 ```
 
 Use the absolute path to `omnillm` if the client cannot find it on `PATH`. Pass `--config /path/to/omnillm.toml` after `mcp` to use a specific [backend and alias configuration](backends.md).
+
+---
+
+[← Back to README](../README.md)

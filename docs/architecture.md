@@ -35,7 +35,8 @@
 | [`omnillm/core/model_info.py`](../omnillm/core/model_info.py) · [`fit.py`](../omnillm/core/fit.py) · [`gguf.py`](../omnillm/core/gguf.py) | Model metadata from Hugging Face / Ollama / GGUF headers, `fit` orchestration and `--pull` |
 | [`omnillm/harness/`](../omnillm/harness/) | `BenchmarkHarness`, `EvalHarness`, `NeedleHarness`, and `PickHarness` (`pick`: fit + eval + bench → Pareto ranking; `pick_suggest.py`: `--suggest --pull` downloads) |
 | [`omnillm/server.py`](../omnillm/server.py) | OpenAI-compatible FastAPI HTTP server |
-| [`omnillm/__main__.py`](../omnillm/__main__.py) | The `omnillm` CLI: chat, run, models, bench, eval, serve, fit, pick |
+| [`omnillm/mcp_server.py`](../omnillm/mcp_server.py) | `omnillm mcp`: read-only stdio MCP tools for hardware, `fit`, the model list and the `pick` plan |
+| [`omnillm/__main__.py`](../omnillm/__main__.py) | The `omnillm` CLI: chat, run, models, bench, eval, serve, fit, pick, mcp |
 
 ## Running Tests
 
