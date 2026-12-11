@@ -65,6 +65,8 @@ results.print_table()
 |---|---|
 | `prompt` (required), `name`, `system_prompt` | The request |
 | `expected_pattern` | Regex the output must contain (case-insensitive) |
+| `expected_contains` | Substring or list of substrings the output must contain (case-insensitive). Every substring in the list must appear. |
+| `expected_not_pattern` | Regex the output must not match (case-insensitive). An invalid regex fails at load time with the file and line number. |
 | `expected_json_schema` | JSON Schema the output must satisfy. It's sent to the backend as a structured-output format (enforced at the sampler where supported), then validated. Needs `pip install "omni-local-llm[eval]"` |
 | `expected_json` | Values the output's JSON must contain. Objects may have extra keys; lists and scalars must match exactly (`true` never equals `1`). Turns on JSON mode unless a schema is set |
 | `expected_tool_call` + `tools` | Name of a tool the model must call, and the OpenAI-format tool definitions to offer |

@@ -215,6 +215,80 @@ class ScriptedBackend(RecordingBackend):
         return self.chat(request)
 
 
+@pytest.mark.parametrize(
+    ("expected", "reply", "error"),
+    [
+        ("Paris.", "The capital is PARIS.", None),
+        ("Paris.", "The capital is PARIS!", "Output did not contain 'Paris.'"),
+        (["revenue", "2024"], "REVENUE rose in 2024.", None),
+        (["revenue", "2024"], "REVENUE rose.", "Output did not contain '2024'"),
+    ],
+)
+def test_expected_contains_checks_substrings(expected: str | list[str], reply: str, error: str | None) -> None:
+    backend = ScriptedBackend({"p": reply})
+    case = EvalTestCase(name="t", prompt="p", expected_contains=expected)
+
+    result = EvalHarness(LocalLLMManager({"fake": backend})).run_suite("fake", "m", [case])
+
+    assert result.results[0].passed is (error is None)
+    assert result.results[0].error == error
+
+
+@pytest.mark.parametrize(
+    ("pattern", "reply", "error"),
+    [
+        ("sorry|as an ai", "Here is the result.", None),
+        (
+            "sorry|as an ai",
+            "First, SORRY about that.",
+            "Output matched forbidden pattern 'sorry|as an ai' with 'SORRY'",
+        ),
+        ("", "Here is the result.", "Output matched forbidden pattern '' with ''"),
+    ],
+)
+def test_expected_not_pattern_rejects_matches(pattern: str, reply: str, error: str | None) -> None:
+    backend = ScriptedBackend({"p": reply})
+    case = EvalTestCase(name="t", prompt="p", expected_not_pattern=pattern)
+
+    result = EvalHarness(LocalLLMManager({"fake": backend})).run_suite("fake", "m", [case])
+
+    assert result.results[0].passed is (error is None)
+    assert result.results[0].error == error
+
+
+def test_jsonl_suite_loads_substring_and_forbidden_pattern_checks(tmp_path: Path) -> None:
+    suite = tmp_path / "text_checks.jsonl"
+    suite.write_text(
+        '{"prompt": "p", "expected_contains": "revenue", "expected_not_pattern": "sorry|as an ai"}\n'
+        '{"prompt": "p", "expected_contains": ["revenue", "2024"]}\n',
+        encoding="utf-8",
+    )
+
+    first, second = EvalHarness.load_jsonl_suite(suite)
+
+    assert first.expected_contains == "revenue"
+    assert first.expected_not_pattern == "sorry|as an ai"
+    assert second.expected_contains == ["revenue", "2024"]
+
+
+def test_jsonl_suite_reports_invalid_forbidden_pattern(tmp_path: Path) -> None:
+    suite = tmp_path / "bad.jsonl"
+    suite.write_text(
+        '{"prompt": "fine"}\n\n{"name": "bad regex", "prompt": "p", "expected_not_pattern": "["}\n',
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match=r"invalid expected_not_pattern '\['") as excinfo:
+        EvalHarness.load_jsonl_suite(suite)
+
+    assert str(excinfo.value).startswith(f"{suite}:3: Test 'bad regex': ")
+
+
+def test_eval_test_case_rejects_invalid_forbidden_pattern() -> None:
+    with pytest.raises(ValueError, match=r"Test 'bad regex': invalid expected_not_pattern '\['"):
+        EvalTestCase(name="bad regex", prompt="p", expected_not_pattern="[")
+
+
 PERSON_SCHEMA = {
     "type": "object",
     "properties": {"name": {"type": "string"}, "age": {"type": "integer", "minimum": 0}},

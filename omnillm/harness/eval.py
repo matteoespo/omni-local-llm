@@ -34,6 +34,8 @@ class EvalTestCase:
 
     Checks (all that are set must pass):
 
+    * `expected_contains`: a substring or list of substrings the output must contain (case-insensitive).
+    * `expected_not_pattern`: a regex the output must not match (case-insensitive).
     * `expected_pattern`: a regex the output must contain (case-insensitive).
     * `expected_schema`: a Pydantic model the output must parse into (enforced at the sampler).
     * `expected_json_schema`: a JSON Schema dict the output must satisfy (enforced at the sampler, then
@@ -53,10 +55,19 @@ class EvalTestCase:
     options: dict[str, Any] = field(default_factory=dict)
     expected_json_schema: dict[str, Any] | None = None
     expected_json: Any = None
+    expected_contains: str | list[str] | None = None
+    expected_not_pattern: str | None = None
 
     def __post_init__(self) -> None:
         if self.expected_schema is not None and self.expected_json_schema is not None:
             raise ValueError(f"Test '{self.name}': set expected_schema or expected_json_schema, not both.")
+        if self.expected_not_pattern is not None:
+            try:
+                re.compile(self.expected_not_pattern, flags=re.IGNORECASE)
+            except re.error as error:
+                raise ValueError(
+                    f"Test '{self.name}': invalid expected_not_pattern {self.expected_not_pattern!r}: {error}"
+                ) from error
 
 
 JSONSCHEMA_MISSING = "expected_json_schema needs the jsonschema package: pip install 'omni-local-llm[eval]'"
@@ -155,6 +166,18 @@ def _check(tc: EvalTestCase, response: ChatResponse) -> str | None:
     output = response.content
     if tc.expected_pattern and not re.search(tc.expected_pattern, output, flags=re.IGNORECASE):
         return f"Output did not match pattern '{tc.expected_pattern}'"
+
+    if tc.expected_contains is not None:
+        substrings = [tc.expected_contains] if isinstance(tc.expected_contains, str) else tc.expected_contains
+        folded_output = output.casefold()
+        for substring in substrings:
+            if substring.casefold() not in folded_output:
+                return f"Output did not contain '{substring}'"
+
+    if tc.expected_not_pattern is not None:
+        match = re.search(tc.expected_not_pattern, output, flags=re.IGNORECASE)
+        if match is not None:
+            return f"Output matched forbidden pattern '{tc.expected_not_pattern}' with '{match.group()}'"
 
     if tc.expected_schema is not None and (
         response.parsed is None or not isinstance(response.parsed, tc.expected_schema)
@@ -398,6 +421,8 @@ class EvalHarness:
                             prompt=data["prompt"],
                             system_prompt=data.get("system_prompt"),
                             expected_pattern=data.get("expected_pattern"),
+                            expected_contains=data.get("expected_contains"),
+                            expected_not_pattern=data.get("expected_not_pattern"),
                             expected_tool_call=data.get("expected_tool_call"),
                             tools=data.get("tools"),
                             options=data.get("options", {}),
