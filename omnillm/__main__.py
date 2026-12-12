@@ -685,6 +685,8 @@ def _handle_pick(args: argparse.Namespace, manager: LocalLLMManager) -> None:
         payload = report.to_dict()
         payload["saved_alias"] = {"name": args.save_alias, "path": str(saved)} if saved else None
         print(json.dumps(payload, indent=2))
+    elif args.markdown:
+        print(report.to_markdown())
     else:
         print("\n" + report.format_table() + "\n")
         if saved is not None:
@@ -918,7 +920,13 @@ def build_parser() -> argparse.ArgumentParser:
     pick_p.add_argument("--bench-runs", type=int, default=3, help="Benchmark runs per model (default: 3)")
     pick_p.add_argument("--dry-run", action="store_true", help="Show the candidates and fit results; measure nothing")
     pick_p.add_argument("--save-alias", metavar="NAME", help="Save the recommended model as an alias in omnillm.toml")
-    pick_p.add_argument("--json", action="store_true", help="Output the full report as JSON")
+    pick_output = pick_p.add_mutually_exclusive_group()
+    pick_output.add_argument("--json", action="store_true", help="Output the full report as JSON")
+    pick_output.add_argument(
+        "--markdown",
+        action="store_true",
+        help="Output the report as GitHub-flavored Markdown (cannot be combined with --json)",
+    )
     pick_p.add_argument(
         "--suggest",
         action="store_true",

@@ -18,6 +18,7 @@ from omnillm.harness.eval import EvalSuiteResult, EvalTestCase, EvalTestResult
 from omnillm.harness.pick import (
     PickCandidate,
     PickHarness,
+    PickReport,
     _duration,
     choose,
     discover_candidates,
@@ -508,3 +509,100 @@ def test_speed_is_time_per_task_so_thinking_models_rank_slow():
     assert winner is direct and "40.0x faster" in reason
     assert choose([thinker, direct], "speed")[0] is direct  # despite its higher tok/s
     assert direct.to_dict()["seconds_per_task"] == 1.5
+
+
+def test_pick_report_to_markdown_renders_gfm_table_bold_winner_and_ascii():
+    best = measured("ollama/qwen2.5:7b", 6, total=6, tps=14.1, memory=5.1, task_s=1.4)
+    winner = measured("ollama/llama3.2:3b", 5, total=6, tps=54.9, memory=2.8, task_s=0.4)
+    dominated = measured("ollama/phi4-mini", 5, total=6, tps=44.3, memory=3.3, task_s=0.5)
+    skipped = PickCandidate(
+        ref="ollama/nomic-embed-text",
+        target=ModelTarget("ollama", "nomic-embed-text"),
+        status="skipped",
+        reason="embedding model (can't chat)",
+    )
+    mark_pareto([best, winner, dominated])
+    chosen, reason = choose([best, winner, dominated], "balanced", margin=1)
+    assert chosen is winner
+
+    report = PickReport(
+        candidates=[best, winner, dominated, skipped],
+        prefer="balanced",
+        context_length=4096,
+        hardware=HW,
+        suite_size=6,
+        margin=1,
+        min_pass=0.5,
+        recommended=chosen,
+        reason=reason,
+        suite_name="starter.jsonl",
+    )
+    md = report.to_markdown()
+    assert md.isascii()
+
+    lines = md.splitlines()
+    assert "GTX 1650" in lines[0]
+    assert "context 4,096" in lines[0]
+    assert "suite: starter.jsonl (6 cases)" in lines[0]
+
+    table_lines = [line for line in lines if line.startswith("|")]
+    assert len(table_lines) == 5  # header + separator + 3 measured candidates
+    assert table_lines[0] == "| Model | Quant | Placement | Memory | Pass | Per Task | TTFT | Tok/s | Notes |"
+    pipe_counts = {line.count("|") for line in table_lines}
+    assert pipe_counts == {10}
+
+    assert any(line.startswith("| **ollama/llama3.2:3b** |") for line in table_lines[2:])
+    assert any(line.startswith("| ollama/qwen2.5:7b |") for line in table_lines[2:])
+    assert "**Not measured:**" in md
+    assert "- `ollama/nomic-embed-text`: embedding model (can't chat)" in md
+    assert f"**Recommended (balanced):** `ollama/llama3.2:3b`. {reason}" in md
+
+
+def test_cli_pick_markdown_flag_and_mutual_exclusion_with_json(
+    clock: Clock,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+):
+    from omnillm.__main__ import _handle_pick, build_parser
+
+    parser = build_parser()
+    parsed = parser.parse_args(["pick", "--suite", "starter", "--markdown"])
+    assert parsed.markdown is True
+    assert parsed.json is False
+
+    with pytest.raises(SystemExit) as exc_info:
+        parser.parse_args(["pick", "--suite", "starter", "--json", "--markdown"])
+    assert exc_info.value.code == 2
+
+    suite_file = tmp_path / "suite.jsonl"
+    suite_file.write_text(
+        "\n".join(
+            json.dumps({"name": c.name, "prompt": c.prompt, "expected_pattern": c.expected_pattern}) for c in SUITE
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    manager, _ = fake_manager(clock)
+    monkeypatch.setattr("omnillm.harness.pick.detect_hardware", lambda: HW)
+    monkeypatch.setattr("omnillm.harness.pick.analyze_model_fit", fake_fit)
+    args = parser.parse_args(
+        [
+            "pick",
+            "--suite",
+            str(suite_file),
+            "--models",
+            "ollama/big:7b,ollama/small:1b",
+            "--bench-runs",
+            "1",
+            "--markdown",
+        ]
+    )
+    _handle_pick(args, manager)
+    out = capsys.readouterr().out
+    assert out.isascii()
+    assert "suite: suite.jsonl (3 cases)" in out
+    assert "| Model | Quant | Placement | Memory | Pass | Per Task | TTFT | Tok/s | Notes |" in out
+    assert "| **ollama/small:1b** |" in out
+    assert "**Recommended (balanced):** `ollama/small:1b`." in out
