@@ -105,6 +105,7 @@ omnillm chat --model best
 | `--dry-run` | | Show the candidates and `fit`'s verdicts; measure nothing |
 | `--save-alias NAME` | | Save the recommendation as an alias |
 | `--json` | | The full report: every candidate's numbers, failed case names, the margin and the reason |
+| `--markdown` | | GitHub-flavored Markdown report ready to share in an issue or post (cannot be combined with `--json`) |
 | `--suggest` | | Add catalog models that fit and aren't installed (a preview without `--pull`) |
 | `--pull` | | With `--suggest`: download the suggestions, measure them, remove the ones that don't win |
 | `--disk-budget SIZE` | (required with `--pull`) | The most `--pull` may download, e.g. `20GB` or `500MB` |
