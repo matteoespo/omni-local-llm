@@ -379,6 +379,25 @@ def test_cli_pick_prints_the_table_and_saves_the_winner(
     assert (alias.name, alias.backend, alias.model) == ("best", "ollama", "big:7b")
 
 
+def test_cli_pick_markdown_keeps_stdout_to_the_report(
+    clock: Clock, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    manager, _ = fake_manager(clock)
+    config = tmp_path / "omnillm.toml"
+    config.write_text('default_backend = "ollama"\n')
+    suite = write_suite(tmp_path)
+    run_cli(
+        monkeypatch, manager, "pick", "--config", str(config), "--suite", str(suite), "--prefer", "quality",
+        "--bench-runs", "1", "--save-alias", "best", "--markdown",
+    )  # fmt: skip
+    out, err = capsys.readouterr()
+    assert out.startswith("### Candidates (")
+    assert "Saved alias" not in out and "omnillm run" not in out
+    assert "Saved alias 'best'" in err and "omnillm run --model best" in err
+    [alias] = load_config(config).aliases
+    assert alias.name == "best"
+
+
 def test_cli_pick_json_and_dry_run(
     clock: Clock, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ):

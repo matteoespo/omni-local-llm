@@ -81,7 +81,7 @@ body:
     id: omni-local-llm-version
     attributes:
       label: Omni-Local-LLM Version
-      description: "Run `pip show omni-local-llm` to find the version."
+      description: "Run `omnillm --version` (or `pip show omni-local-llm`) to find the version."
       placeholder: "e.g. 0.1.0"
     validations:
       required: true

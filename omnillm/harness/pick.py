@@ -335,44 +335,66 @@ class PickReport:
             "candidates": [c.to_dict() for c in self.candidates],
         }
 
-    def format_table(self) -> str:
+    def _heading(self) -> str:
         suite = f"suite: {self.suite_name} ({self.suite_size} cases)" if self.suite_name else f"{self.suite_size} cases"
-        lines = [
-            f"Candidates ({_hardware_label(self.hardware)}, context {self.context_length:,}), {suite}",
-            "",
-        ]
+        return f"Candidates ({_hardware_label(self.hardware)}, context {self.context_length:,}), {suite}"
+
+    def _rows(self) -> list[tuple[PickCandidate, list[str], list[str]]]:
+        """Each measured candidate, best first, with its cells (model to tok/s) and its notes."""
         measured = self.measured
-        if measured:
-            best_passes = max(c.passed for c in measured)
-            quickest = min(c.seconds_per_task for c in measured)
-            rows = []
-            for c in measured:
-                notes = []
-                if c.passed == best_passes:
-                    notes.append("best quality")
-                if c.seconds_per_task == quickest:
-                    notes.append("fastest")
-                if not c.pareto:
-                    notes.append("(dominated)")
-                if c.downloaded:
-                    notes.append("(downloaded, removed)" if c.removed else "(downloaded)")
-                memory = "?" if c.memory_gb is None else f"{'' if c.memory_exact else '~'}{c.memory_gb:.1f} GB"
-                rows.append(
-                    [
-                        ">" if c is self.recommended else " ",
-                        c.ref,
-                        c.quant.quant if c.quant else "?",
-                        c.placement,
-                        memory,
-                        f"{c.passed}/{c.total}",
-                        _format_seconds(c.seconds_per_task),
-                        _format_ttft(c.ttft_ms),
-                        f"{c.tokens_per_second:.1f}",
-                        "  ".join(notes),
-                    ]
-                )
+        if not measured:
+            return []
+        best_passes = max(c.passed for c in measured)
+        quickest = min(c.seconds_per_task for c in measured)
+        rows = []
+        for c in measured:
+            notes = []
+            if c.passed == best_passes:
+                notes.append("best quality")
+            if c.seconds_per_task == quickest:
+                notes.append("fastest")
+            if not c.pareto:
+                notes.append("(dominated)")
+            if c.downloaded:
+                notes.append("(downloaded, removed)" if c.removed else "(downloaded)")
+            memory = "?" if c.memory_gb is None else f"{'' if c.memory_exact else '~'}{c.memory_gb:.1f} GB"
+            cells = [
+                c.ref,
+                c.quant.quant if c.quant else "?",
+                c.placement,
+                memory,
+                f"{c.passed}/{c.total}",
+                _format_seconds(c.seconds_per_task),
+                _format_ttft(c.ttft_ms),
+                f"{c.tokens_per_second:.1f}",
+            ]
+            rows.append((c, cells, notes))
+        return rows
+
+    def _unmeasured(self) -> tuple[list[PickCandidate], list[PickCandidate]]:
+        """Candidates that were skipped or failed, and suggestions left out by the download budget."""
+        over_budget = [c for c in self.candidates if c.status == "skipped" and c.suggested and not c.downloaded]
+        not_measured = [c for c in self.candidates if c.status in ("skipped", "failed") and c not in over_budget]
+        return not_measured, over_budget
+
+    @staticmethod
+    def _over_budget_sizes(over_budget: list[PickCandidate]) -> str:
+        return ", ".join(f"{c.target.model} (~{c.download_gb or 0:.1f} GB)" for c in over_budget)
+
+    def _noise_note(self, per_task: str, tok_s: str) -> str:
+        return (
+            f"Pass counts within {self.margin} of each other are within the noise of a {self.suite_size}-case "
+            f"suite. {per_task}, the speed used for ranking, is the median time to answer a case; TTFT and {tok_s} "
+            "come from the benchmark. Memory is the fit estimate (~ when the file size is estimated)."
+        )
+
+    def format_table(self) -> str:
+        lines = [self._heading(), ""]
+        rows = self._rows()
+        if rows:
+            table = [[">" if c is self.recommended else " ", *cells, "  ".join(notes)] for c, cells, notes in rows]
             headers = ["", "MODEL", "QUANT", "PLACEMENT", "MEMORY", "PASS", "PER TASK", "TTFT", "TOK/S", ""]
-            widths = [max(len(row[i]) for row in [headers, *rows]) for i in range(len(headers))]
+            widths = [max(len(row[i]) for row in [headers, *table]) for i in range(len(headers))]
             right = {4, 5, 6, 7, 8}
 
             def line(values: list[str]) -> str:
@@ -380,99 +402,66 @@ class PickReport:
                 return " ".join(cells).rstrip()
 
             lines.append(line(headers))
-            lines.extend(line(row) for row in rows)
+            lines.extend(line(row) for row in table)
         else:
             lines.append("No candidate finished the suite.")
 
-        over_budget = [c for c in self.candidates if c.status == "skipped" and c.suggested and not c.downloaded]
-        not_measured = [c for c in self.candidates if c.status in ("skipped", "failed") and c not in over_budget]
+        not_measured, over_budget = self._unmeasured()
         if not_measured:
             lines.append("")
             lines.append("Not measured:")
             lines.extend(f"  {c.ref}: {c.reason}" + (" (removed)" if c.removed else "") for c in not_measured)
         if over_budget:
-            sizes = ", ".join(f"{c.target.model} (~{c.download_gb or 0:.1f} GB)" for c in over_budget)
             lines.append("")
-            lines.append(f"Suggested, but not downloaded (over --disk-budget or --max-candidates): {sizes}")
+            lines.append(
+                "Suggested, but not downloaded (over --disk-budget or --max-candidates): "
+                + self._over_budget_sizes(over_budget)
+            )
 
         lines.append("")
         if self.recommended is not None:
             lines.append(f"Recommended ({self.prefer}): {self.recommended.ref}. {self.reason}")
         else:
             lines.append(f"No recommendation: {self.reason}")
-        if measured:
-            lines.append(
-                f"Pass counts within {self.margin} of each other are within the noise of a {self.suite_size}-case "
-                "suite. PER TASK, the speed used for ranking, is the median time to answer a case; TTFT and TOK/S "
-                "come from the benchmark. Memory is the fit estimate (~ when the file size is estimated)."
-            )
+        if rows:
+            lines.append(self._noise_note("PER TASK", "TOK/S"))
         return "\n".join(lines)
 
     def to_markdown(self) -> str:
         """Render the pick report as plain-ASCII GitHub-flavored Markdown."""
-        suite = f"suite: {self.suite_name} ({self.suite_size} cases)" if self.suite_name else f"{self.suite_size} cases"
-        lines = [
-            f"### Candidates ({_hardware_label(self.hardware)}, context {self.context_length:,}), {suite}",
-            "",
-        ]
-        measured = self.measured
-        if measured:
-            best_passes = max(c.passed for c in measured)
-            quickest = min(c.seconds_per_task for c in measured)
+        lines = [f"### {self._heading()}", ""]
+        rows = self._rows()
+        if rows:
             lines.append("| Model | Quant | Placement | Memory | Pass | Per Task | TTFT | Tok/s | Notes |")
             lines.append("| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |")
-            for c in measured:
-                notes: list[str] = []
-                if c.passed == best_passes:
-                    notes.append("best quality")
-                if c.seconds_per_task == quickest:
-                    notes.append("fastest")
-                if not c.pareto:
-                    notes.append("(dominated)")
-                if c.downloaded:
-                    notes.append("(downloaded, removed)" if c.removed else "(downloaded)")
-                memory = "?" if c.memory_gb is None else f"{'' if c.memory_exact else '~'}{c.memory_gb:.1f} GB"
-                model_cell = f"**{c.ref}**" if c is self.recommended else c.ref
-                cells = [
-                    model_cell,
-                    c.quant.quant if c.quant else "?",
-                    c.placement,
-                    memory,
-                    f"{c.passed}/{c.total}",
-                    _format_seconds(c.seconds_per_task),
-                    _format_ttft(c.ttft_ms),
-                    f"{c.tokens_per_second:.1f}",
-                    ", ".join(notes),
-                ]
-                escaped = [cell.replace("|", "\\|") for cell in cells]
+            for c, cells, notes in rows:
+                model = f"**{c.ref}**" if c is self.recommended else c.ref
+                escaped = [cell.replace("|", "\\|") for cell in [model, *cells[1:], ", ".join(notes)]]
                 lines.append("| " + " | ".join(escaped) + " |")
         else:
             lines.append("No candidate finished the suite.")
 
-        over_budget = [c for c in self.candidates if c.status == "skipped" and c.suggested and not c.downloaded]
-        not_measured = [c for c in self.candidates if c.status in ("skipped", "failed") and c not in over_budget]
+        not_measured, over_budget = self._unmeasured()
         if not_measured:
             lines.append("")
             lines.append("**Not measured:**")
             lines.append("")
             lines.extend(f"- `{c.ref}`: {c.reason}" + (" (removed)" if c.removed else "") for c in not_measured)
         if over_budget:
-            sizes = ", ".join(f"{c.target.model} (~{c.download_gb or 0:.1f} GB)" for c in over_budget)
             lines.append("")
-            lines.append(f"Suggested, but not downloaded (over `--disk-budget` or `--max-candidates`): {sizes}")
+            lines.append(
+                "Suggested, but not downloaded (over `--disk-budget` or `--max-candidates`): "
+                + self._over_budget_sizes(over_budget)
+            )
 
         lines.append("")
         if self.recommended is not None:
             lines.append(f"**Recommended ({self.prefer}):** `{self.recommended.ref}`. {self.reason}")
         else:
             lines.append(f"**No recommendation:** {self.reason}")
-        if measured:
+        if rows:
             lines.append("")
-            lines.append(
-                f"Pass counts within {self.margin} of each other are within the noise of a {self.suite_size}-case "
-                "suite. Per Task, the speed used for ranking, is the median time to answer a case; TTFT and Tok/s "
-                "come from the benchmark. Memory is the fit estimate (~ when the file size is estimated)."
-            )
+            lines.append(self._noise_note("Per Task", "Tok/s"))
         return "\n".join(lines)
 
 

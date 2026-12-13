@@ -4,6 +4,7 @@ Omni-Local-LLM provides a first-class command-line binary `omnillm` for interact
 
 ```bash
 # Try without installing (uv): uvx omni-local-llm <command> ...
+omnillm --version   # the installed version, for bug reports
 
 # 1. Interactive multi-turn chat (with /clear, /reset, /tokens, /system, /exit)
 omnillm chat --backend ollama --model llama3
