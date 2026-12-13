@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -237,3 +238,104 @@ def test_cli_pull_save_alias_and_errors_are_ascii(
         captured = capsys.readouterr()
         assert captured.out.isascii() and captured.err.isascii()
         assert "Error: " in captured.err
+
+
+def test_cli_emit_ollama_and_llama_server_modes_and_json(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    from omnillm.__main__ import _handle_fit, build_parser
+    from omnillm.core.hardware import HardwareProfile, recommend_model_fit
+
+    parser = build_parser()
+    monkeypatch.setattr("omnillm.core.hardware.detect_hardware", lambda: HW)
+
+    # 1. Full GPU fit (n_gpu_layers == -1): Ollama omits num_gpu, llama-server emits -ngl all.
+    full_gpu_rec = analyze_model_fit(
+        "org/Llama-GGUF", context_length=8192, hardware=HW, hf_client=hub_client(gguf_hub())
+    )
+    assert full_gpu_rec.recommended is not None and full_gpu_rec.recommended.n_gpu_layers == -1
+    monkeypatch.setattr(fit_module, "analyze_model_fit", lambda *args, **kwargs: full_gpu_rec)
+
+    _handle_fit(parser.parse_args(["fit", "org/Llama-GGUF", "--context", "8192", "--emit", "ollama"]))
+    out = capsys.readouterr().out
+    assert out.isascii()
+    assert "FROM hf.co/org/Llama-GGUF:Q8_0\nPARAMETER num_ctx 8192" in out
+    assert "PARAMETER num_gpu" not in out
+
+    _handle_fit(parser.parse_args(["fit", "org/Llama-GGUF", "--context", "8192", "--emit", "llama-server"]))
+    out = capsys.readouterr().out
+    assert out.isascii()
+    assert "llama-server -hf org/Llama-GGUF:Q8_0 -c 8192 -ngl all" in out
+    assert "-ctk" not in out
+
+    # 2. Partial GPU offload + quantized KV cache (q8_0) + --json.
+    small_gpu_hw = HardwareProfile("Linux", "6.8", "x86_64", 8, 32.0, 28.0, "GTX 1650", 1, 4.0, 3.6, False, True)
+    partial_rec = recommend_model_fit(
+        "unsloth/Qwen3-8B-GGUF",
+        context_length=8192,
+        param_count_b=8.0,
+        hardware=small_gpu_hw,
+        kv_cache_type="q8_0",
+    )
+    partial_rec.repo = "unsloth/Qwen3-8B-GGUF"
+    partial_rec.source = "huggingface-gguf"
+    assert partial_rec.recommended is not None
+    assert partial_rec.recommended.n_gpu_layers is not None and partial_rec.recommended.n_gpu_layers > 0
+    expected_layers = partial_rec.recommended.n_gpu_layers
+    expected_quant = partial_rec.recommended.quant
+    monkeypatch.setattr(fit_module, "analyze_model_fit", lambda *args, **kwargs: partial_rec)
+
+    _handle_fit(
+        parser.parse_args(
+            ["fit", "unsloth/Qwen3-8B-GGUF", "--context", "8192", "--kv-cache", "q8_0", "--emit", "ollama"]
+        )
+    )
+    out = capsys.readouterr().out
+    assert out.isascii()
+    assert f"FROM hf.co/unsloth/Qwen3-8B-GGUF:{expected_quant}" in out
+    assert "PARAMETER num_ctx 8192" in out
+    assert f"PARAMETER num_gpu {expected_layers}" in out
+    assert "OLLAMA_KV_CACHE_TYPE=q8_0" in out
+
+    _handle_fit(
+        parser.parse_args(
+            [
+                "fit",
+                "unsloth/Qwen3-8B-GGUF",
+                "--context",
+                "8192",
+                "--kv-cache",
+                "q8_0",
+                "--emit",
+                "llama-server",
+                "--json",
+            ]
+        )
+    )
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["emit"] == (
+        f"llama-server -hf unsloth/Qwen3-8B-GGUF:{expected_quant} -c 8192 -ngl {expected_layers} -fa on -ctk q8_0 -ctv q8_0"
+    )
+
+    # 3. After --pull, emit uses the downloaded local file path.
+    monkeypatch.setattr(fit_module, "analyze_model_fit", lambda *args, **kwargs: full_gpu_rec)
+    monkeypatch.setattr(
+        fit_module,
+        "download_hf_files",
+        lambda repo, files, revision="main", progress=None: Path("/cache") / files[0],
+    )
+    _handle_fit(parser.parse_args(["fit", "org/Llama-GGUF", "--pull", "--emit", "ollama", "--json"]))
+    pulled = json.loads(capsys.readouterr().out)
+    expected_path = str(Path("/cache") / "Llama-Q8_0.gguf")
+    assert pulled["emit"].startswith(f"FROM {expected_path}\nPARAMETER num_ctx 8192")
+
+    # 4. Local GGUF file uses the file path directly for both runtimes.
+    local_rec = recommend_model_fit("model.gguf", context_length=4096, param_count_b=3.0, hardware=HW)
+    local_rec.source = "gguf-file"
+    assert local_rec.recommended is not None
+    local_rec.recommended.files = ("/tmp/local-model.gguf",)
+    monkeypatch.setattr(fit_module, "analyze_model_fit", lambda *args, **kwargs: local_rec)
+    _handle_fit(parser.parse_args(["fit", "/tmp/local-model.gguf", "--emit", "ollama", "--json"]))
+    assert json.loads(capsys.readouterr().out)["emit"] == "FROM /tmp/local-model.gguf\nPARAMETER num_ctx 4096"
+    _handle_fit(parser.parse_args(["fit", "/tmp/local-model.gguf", "--emit", "llama-server", "--json"]))
+    assert json.loads(capsys.readouterr().out)["emit"] == "llama-server -m /tmp/local-model.gguf -c 4096 -ngl all"

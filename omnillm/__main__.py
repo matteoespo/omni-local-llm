@@ -339,12 +339,22 @@ def _handle_mcp(args: argparse.Namespace, manager: LocalLLMManager | None = None
 
 def _handle_fit(args: argparse.Namespace, manager: LocalLLMManager | None = None) -> None:
     from omnillm.core.errors import OmniLLMError
-    from omnillm.core.fit import alias_snippet, analyze_model_fit, pull_quant, save_alias, select_result
+    from omnillm.core.fit import (
+        alias_snippet,
+        analyze_model_fit,
+        emit_fit_config,
+        pull_quant,
+        save_alias,
+        select_result,
+    )
     from omnillm.core.hardware import QuantFitStatus, status_tag, suggest_models_for_hardware
 
     hardware = _hardware_from_args(args)
 
     if not args.model:
+        if getattr(args, "emit", None):
+            print("Error: --emit requires a model argument.", file=sys.stderr)
+            sys.exit(2)
         suggestions = suggest_models_for_hardware(hardware)
         if args.json:
             print(json.dumps({"hardware": hardware.to_dict(), "suggestions": suggestions}, indent=2))
@@ -386,21 +396,44 @@ def _handle_fit(args: argparse.Namespace, manager: LocalLLMManager | None = None
     pull = getattr(args, "pull", False)
     quant = getattr(args, "quant", None)
     alias_name = getattr(args, "save_alias", None)
+    emit_target = getattr(args, "emit", None)
     if not args.json:
         print("\n" + rec.format_table() + "\n")
     if alias_name and not pull:
         try:
             result = select_result(rec, quant)
             saved = save_alias(rec, result, alias_name, _alias_config_path(args))
+            emitted = emit_fit_config(rec, result, emit_target) if emit_target else None
         except (OmniLLMError, ValueError) as error:
             print(f"Error: {error}", file=sys.stderr)
             sys.exit(1)
+        if args.json:
+            payload = rec.to_dict()
+            if emitted is not None:
+                payload["emit"] = emitted
+            print(json.dumps(payload, indent=2))
+            return
         print(f"Saved alias '{alias_name}' ({result.quant}) to {_display_path(saved)}. It downloads on first use:")
         print(f'   omnillm run --model {alias_name} "Hello!"')
+        if emitted is not None:
+            print("\n" + emitted)
         return
     if not pull:
+        emitted = None
+        if emit_target:
+            try:
+                result = select_result(rec, quant)
+                emitted = emit_fit_config(rec, result, emit_target)
+            except (OmniLLMError, ValueError) as error:
+                print(f"Error: {error}", file=sys.stderr)
+                sys.exit(1)
         if args.json:
-            print(json.dumps(rec.to_dict(), indent=2))
+            payload = rec.to_dict()
+            if emitted is not None:
+                payload["emit"] = emitted
+            print(json.dumps(payload, indent=2))
+        elif emitted is not None:
+            print(emitted)
         elif rec.source == "huggingface-gguf" and rec.recommended is not None:
             print(
                 f"Download it with: omnillm fit {args.model} --pull --save-alias <name>"
@@ -410,14 +443,20 @@ def _handle_fit(args: argparse.Namespace, manager: LocalLLMManager | None = None
 
     try:
         path, result = pull_quant(rec, quant, progress=lambda name: print(f"Downloading {name} ...", file=sys.stderr))
+        emitted = emit_fit_config(rec, result, emit_target, model_path=path) if emit_target else None
     except (OmniLLMError, ValueError) as error:
         print(f"Error: {error}", file=sys.stderr)
         sys.exit(1)
 
     if args.json:
-        print(json.dumps({**rec.to_dict(), "downloaded": {"quant": result.quant, "path": str(path)}}, indent=2))
+        payload = {**rec.to_dict(), "downloaded": {"quant": result.quant, "path": str(path)}}
+        if emitted is not None:
+            payload["emit"] = emitted
+        print(json.dumps(payload, indent=2))
         return
     print(f"{result.quant} downloaded to {_display_path(path)}\n")
+    if emitted is not None:
+        print(emitted + "\n")
     if alias_name:
         try:
             saved = save_alias(rec, result, alias_name, _alias_config_path(args))
@@ -426,6 +465,8 @@ def _handle_fit(args: argparse.Namespace, manager: LocalLLMManager | None = None
             sys.exit(1)
         print(f"Saved alias '{alias_name}' to {_display_path(saved)}. Run it with:")
         print(f'   omnillm run --model {alias_name} "Hello!"')
+        return
+    if emitted is not None:
         return
     print("Use it:")
     print(f"  omnillm chat --backend llama.cpp --model {rec.repo} --filename {result.files[0]}\n")
@@ -874,7 +915,15 @@ def build_parser() -> argparse.ArgumentParser:
         help="KV cache type (llama.cpp --cache-type-k/v, Ollama OLLAMA_KV_CACHE_TYPE)",
     )
     fit_p.add_argument("--pull", action="store_true", help="Download the recommended GGUF (Hugging Face repos)")
-    fit_p.add_argument("--quant", help="With --pull: download this quant instead of the recommendation (e.g. Q5_K_M)")
+    fit_p.add_argument(
+        "--quant",
+        help="With --pull, --save-alias, or --emit: use this quant instead of the recommendation (e.g. Q5_K_M)",
+    )
+    fit_p.add_argument(
+        "--emit",
+        choices=["ollama", "llama-server"],
+        help="Print a ready-to-run Ollama Modelfile or llama-server command for the recommended (or --quant) fit",
+    )
     fit_p.add_argument("--offline", action="store_true", help="Don't query Hugging Face or Ollama; estimate only")
     fit_p.add_argument(
         "--save-alias",
