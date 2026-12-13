@@ -429,3 +429,12 @@ def test_cli_eval_reports_a_bad_suite_without_a_traceback(tmp_path, capsys):
 
     assert excinfo.value.code == 2
     assert f"Cannot load suite: {suite}:1:" in capsys.readouterr().err
+
+
+def test_cli_version_flag(capsys):
+    from omnillm import __version__
+
+    with pytest.raises(SystemExit) as exc_info:
+        build_parser().parse_args(["--version"])
+    assert exc_info.value.code == 0
+    assert capsys.readouterr().out == f"omnillm {__version__}\n"

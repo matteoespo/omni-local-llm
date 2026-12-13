@@ -5,7 +5,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, NoReturn
 
-from omnillm import ChatResponse, LocalLLMManager
+from omnillm import ChatResponse, LocalLLMManager, __version__
 from omnillm.core.config import ConfigError
 from omnillm.core.hardware import HardwareProfile
 from omnillm.harness.benchmark import BenchmarkHarness, BenchmarkTarget
@@ -685,17 +685,17 @@ def _handle_pick(args: argparse.Namespace, manager: LocalLLMManager) -> None:
         payload = report.to_dict()
         payload["saved_alias"] = {"name": args.save_alias, "path": str(saved)} if saved else None
         print(json.dumps(payload, indent=2))
-    elif args.markdown:
-        print(report.to_markdown())
     else:
-        print("\n" + report.format_table() + "\n")
+        # With --markdown, stdout is only the report, so it can be piped into a file or an issue.
+        print(report.to_markdown() if args.markdown else "\n" + report.format_table() + "\n")
+        out = sys.stderr if args.markdown else sys.stdout
         if saved is not None:
-            print(f"Saved alias '{args.save_alias}' to {_display_path(saved)}. Run it with:")
-            print(f'   omnillm run --model {args.save_alias} "Hello!"')
+            print(f"Saved alias '{args.save_alias}' to {_display_path(saved)}. Run it with:", file=out)
+            print(f'   omnillm run --model {args.save_alias} "Hello!"', file=out)
         elif winner is not None:
             table = pick_alias_table(winner, args.context, "picked")
-            print("Add it to omnillm.toml (or pass --save-alias NAME next time):\n")
-            print("  " + table.replace("\n", "\n  ") + "\n")
+            print("Add it to omnillm.toml (or pass --save-alias NAME next time):\n", file=out)
+            print("  " + table.replace("\n", "\n  ") + "\n", file=out)
     _report_downloads(candidates, winner, removed, remove_errors)
     if args.save_alias and winner is None:
         print("Error: Nothing saved: there is no recommendation.", file=sys.stderr)
@@ -769,6 +769,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="Omni-Local-LLM: Unified local LLM CLI, server, and evaluation harness.",
         parents=[common],
     )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
 
     backend_help = "Backend name (default: taken from the model alias or 'backend/model' prefix, else ollama)"
     model_help = "Model: an alias, 'backend/model', or a model name"
