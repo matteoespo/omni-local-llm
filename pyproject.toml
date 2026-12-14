@@ -51,7 +51,7 @@ server = [
     "uvicorn>=0.30.1",
 ]
 eval = ["jsonschema>=4.18"]
-mcp = ["mcp>=1.30.0,<2"]
+mcp = ["mcp>=1.30.0,<3"]
 all = [
     "ollama>=0.6.2",
     "httpx>=0.27",
@@ -60,7 +60,7 @@ all = [
     "fastapi>=0.111.0",
     "uvicorn>=0.30.1",
     "jsonschema>=4.18",
-    "mcp>=1.30.0,<2",
+    "mcp>=1.30.0,<3",
 ]
 
 [project.scripts]
