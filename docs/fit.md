@@ -89,7 +89,7 @@ PARAMETER num_gpu 30
 llama-server -hf unsloth/Qwen3-8B-GGUF:Q4_K_M -c 8192 -ngl 30 -fa on -ctk q8_0 -ctv q8_0
 ```
 
-When the model fits entirely on the GPU, `num_gpu` is omitted for Ollama and `-ngl all` is emitted for `llama-server`. For a local `.gguf` file or with `--pull`, the local file path is used instead of the Hugging Face reference.
+When the model fits entirely on the GPU, `num_gpu` is omitted for Ollama and `-ngl all` is emitted for `llama-server`. For a local `.gguf` file or with `--pull`, the file's absolute path is used instead of the Hugging Face reference. For an installed Ollama model, `--emit ollama` uses the model's name in `FROM`; `--emit llama-server` needs a GGUF repo or file. Safetensors repos have no GGUF to run, so `--emit` reports an error for them.
 
 Run `omnillm fit` without arguments for a compatibility matrix of popular models on your machine (the list lives in [`omnillm/core/catalog.py`](../omnillm/core/catalog.py); [`pick --suggest`](pick.md#suggesting-models-to-download) uses it too). Set `HF_TOKEN` for gated repos and `HF_ENDPOINT` for a mirror.
 

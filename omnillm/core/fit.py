@@ -265,11 +265,27 @@ def _emit_local_path(
     result: QuantFitResult,
     model_path: str | Path | None,
 ) -> str | None:
+    """Absolute path of the GGUF file to run, if there is one.
+
+    Absolute because `ollama create` resolves a relative FROM against the Modelfile's directory, not the shell's.
+    """
     if model_path is not None:
-        return str(model_path)
+        return str(Path(model_path).absolute())
     if recommendation.source == "gguf-file":
-        return result.files[0] if result.files else recommendation.model_name
+        return str(Path(result.files[0] if result.files else recommendation.model_name).absolute())
     return None
+
+
+def _emit_unsupported(runtime: str, recommendation: FitRecommendation) -> InvalidRequestError:
+    if recommendation.source == "ollama":
+        return InvalidRequestError(
+            f"--emit {runtime} needs a Hugging Face GGUF repo or a .gguf file. "
+            "For an installed Ollama model, use --emit ollama."
+        )
+    return InvalidRequestError(
+        f"--emit {runtime} needs a Hugging Face GGUF repo (e.g. 'unsloth/Qwen3-8B-GGUF'), a .gguf file, "
+        f"or an installed Ollama model; '{recommendation.model_name}' is none of these."
+    )
 
 
 def emit_fit_config(
@@ -281,15 +297,18 @@ def emit_fit_config(
 ) -> str:
     """Render a ready-to-run Ollama Modelfile or llama-server command line for `result`."""
     local_path = _emit_local_path(recommendation, result, model_path)
+    hf_gguf = recommendation.source == "huggingface-gguf" and recommendation.repo
     kv = recommendation.kv_cache_type.lower()
 
     if runtime == "ollama":
         if local_path is not None:
             source = local_path
-        elif recommendation.repo:
+        elif hf_gguf:
             source = f"hf.co/{recommendation.repo}:{result.quant}"
-        else:
+        elif recommendation.source == "ollama":
             source = recommendation.model_name.removeprefix("ollama/")
+        else:
+            raise _emit_unsupported(runtime, recommendation)
         lines = [
             f"FROM {source}",
             f"PARAMETER num_ctx {recommendation.context_length}",
@@ -308,10 +327,10 @@ def emit_fit_config(
         parts = ["llama-server"]
         if local_path is not None:
             parts.extend(["-m", _shell_arg(local_path)])
-        elif recommendation.repo:
+        elif hf_gguf:
             parts.extend(["-hf", f"{recommendation.repo}:{result.quant}"])
         else:
-            parts.extend(["-m", _shell_arg(recommendation.model_name)])
+            raise _emit_unsupported(runtime, recommendation)
         parts.extend(["-c", str(recommendation.context_length)])
         if result.n_gpu_layers is not None:
             ngl = "all" if result.n_gpu_layers == -1 else str(result.n_gpu_layers)

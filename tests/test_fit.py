@@ -339,3 +339,66 @@ def test_cli_emit_ollama_and_llama_server_modes_and_json(
     assert json.loads(capsys.readouterr().out)["emit"] == "FROM /tmp/local-model.gguf\nPARAMETER num_ctx 4096"
     _handle_fit(parser.parse_args(["fit", "/tmp/local-model.gguf", "--emit", "llama-server", "--json"]))
     assert json.loads(capsys.readouterr().out)["emit"] == "llama-server -m /tmp/local-model.gguf -c 4096 -ngl all"
+
+
+def _emit_rec(info_kwargs: dict[str, Any]) -> Any:
+    from omnillm.core.hardware import recommend_model_fit
+    from omnillm.core.model_info import ModelInfo, estimated_architecture
+
+    info = ModelInfo(architecture=estimated_architecture(8.0, None), **info_kwargs)
+    return recommend_model_fit(info.name, context_length=8192, hardware=HW, info=info)
+
+
+def test_emit_installed_ollama_model_uses_its_name_and_rejects_llama_server():
+    from omnillm.core.fit import emit_fit_config
+    from omnillm.core.model_info import QuantOption
+
+    rec = _emit_rec(
+        {"name": "qwen2.5:7b", "source": "ollama", "quants": [QuantOption("Q4_K_M", 4_700_000_000, installed=True)]}
+    )
+    assert emit_fit_config(rec, rec.recommended, "ollama").startswith("FROM qwen2.5:7b\nPARAMETER num_ctx 8192")
+    with pytest.raises(InvalidRequestError, match="use --emit ollama"):
+        emit_fit_config(rec, rec.recommended, "llama-server")
+
+
+@pytest.mark.parametrize("runtime", ["ollama", "llama-server"])
+def test_emit_rejects_sources_without_a_gguf(runtime: str):
+    from omnillm.core.fit import emit_fit_config
+
+    safetensors = _emit_rec({"name": "Qwen/Qwen3-8B", "source": "huggingface", "repo": "Qwen/Qwen3-8B"})
+    estimated = _emit_rec({"name": "llama3", "source": "estimated"})
+    for rec in (safetensors, estimated):
+        with pytest.raises(InvalidRequestError, match="needs a Hugging Face GGUF repo"):
+            emit_fit_config(rec, rec.recommended, runtime)
+
+
+def test_emit_makes_a_relative_gguf_path_absolute(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    from omnillm.core.fit import emit_fit_config
+    from omnillm.core.model_info import QuantOption
+
+    monkeypatch.chdir(tmp_path)
+    rec = _emit_rec(
+        {
+            "name": "m.gguf",
+            "source": "gguf-file",
+            "quants": [QuantOption("Q4_K_M", 4_700_000_000, ("models/m.gguf",), installed=True)],
+        }
+    )
+    expected = str(tmp_path / "models" / "m.gguf")
+    assert emit_fit_config(rec, rec.recommended, "ollama").startswith(f"FROM {expected}\n")
+    assert emit_fit_config(rec, rec.recommended, "llama-server").startswith(f"llama-server -m {expected} ")
+
+
+def test_cli_emit_error_is_reported_without_a_traceback(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    from omnillm.__main__ import _handle_fit, build_parser
+
+    rec = _emit_rec({"name": "Qwen/Qwen3-8B", "source": "huggingface", "repo": "Qwen/Qwen3-8B"})
+    monkeypatch.setattr("omnillm.core.hardware.detect_hardware", lambda: HW)
+    monkeypatch.setattr(fit_module, "analyze_model_fit", lambda *args, **kwargs: rec)
+    with pytest.raises(SystemExit) as exit_info:
+        _handle_fit(build_parser().parse_args(["fit", "Qwen/Qwen3-8B", "--emit", "llama-server"]))
+    assert exit_info.value.code == 1
+    err = capsys.readouterr().err
+    assert err.isascii() and err.startswith("Error: --emit llama-server needs a Hugging Face GGUF repo")
