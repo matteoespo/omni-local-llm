@@ -45,7 +45,7 @@ Pass a Hugging Face repo, an installed Ollama model, or a `.gguf` file. `fit` re
 - **KV cache from the real shape**, so grouped-query attention, MLA and `--kv-cache q8_0` are accounted for
 - **Where it runs**: fully on GPU, Apple Silicon unified memory, **split GPU + CPU with a concrete `n_gpu_layers`**, CPU only, or not at all
 - **MoE aware**: total vs. active parameters, with tips for keeping experts on CPU
-- **`--pull` and `--save-alias`**: download the recommended quant and get a ready-to-run alias
+- **`--pull` and `--save-alias`**: download the recommended quant and get a ready-to-run alias; or `--emit ollama|llama-server` for a ready-to-run Modelfile or `llama-server` command
 - **Any GPU, or one you don't have**: NVIDIA and Apple Silicon are detected; for AMD, Intel or a planned purchase, pass `--vram 24 --ram 64` (or `--unified --ram 64` for a Mac)
 
 Tested on a 4 GB GTX 1650: predicted VRAM was within 0.09–0.37 GB of measured use (always on the safe side), and every recommended layer count loaded. [See the measurements](https://github.com/matteoespo/omni-local-llm/blob/main/docs/fit.md#accuracy).
