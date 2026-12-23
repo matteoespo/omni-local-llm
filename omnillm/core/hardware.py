@@ -51,6 +51,11 @@ KV_CACHE_BYTES: dict[str, float] = {
 }
 
 KNOWN_MODEL_SIZES: dict[str, float] = {
+    # Sizes of the default (bare-name) tags. Checked in order by substring, so "qwen3.5" must come before "qwen3".
+    "qwen3.8": 27.3,
+    "qwen3.6": 35.5,
+    "qwen3.5": 9.0,
+    "gemma4": 7.5,
     "llama3.3": 70.0,
     "llama-3.3": 70.0,
     "llama3.2": 3.0,
