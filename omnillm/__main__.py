@@ -327,7 +327,7 @@ def _handle_mcp(args: argparse.Namespace, manager: LocalLLMManager | None = None
 
     # Only a missing MCP SDK gets the install hint; any other ImportError is a real bug and should surface.
     try:
-        importlib.import_module("mcp.server.fastmcp")
+        importlib.import_module("mcp.server.mcpserver")
     except ImportError:
         print("The MCP server requires optional dependencies: install omni-local-llm[mcp]", file=sys.stderr)
         sys.exit(1)

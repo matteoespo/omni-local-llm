@@ -39,11 +39,11 @@ def pick_candidates_tool(context_length: int = 4096, manager: LocalLLMManager | 
 
 
 def create_server(manager: LocalLLMManager | None = None) -> Any:
-    from mcp.server.fastmcp import FastMCP
+    from mcp.server.mcpserver import MCPServer
     from mcp.types import ToolAnnotations
 
-    server = FastMCP("omnillm")
-    read_only = ToolAnnotations(readOnlyHint=True)
+    server = MCPServer("omnillm")
+    read_only = ToolAnnotations(read_only_hint=True)
 
     @server.tool(annotations=read_only)
     def detect_hardware() -> dict[str, Any]:

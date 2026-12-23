@@ -69,7 +69,7 @@ def test_mcp_command_requires_sdk(monkeypatch: pytest.MonkeyPatch, capsys: pytes
     args = build_parser().parse_args(["mcp"])
     assert args.subcommand == "mcp"
     monkeypatch.setitem(sys.modules, "mcp", None)
-    monkeypatch.setitem(sys.modules, "mcp.server.fastmcp", None)
+    monkeypatch.setitem(sys.modules, "mcp.server.mcpserver", None)
 
     with pytest.raises(SystemExit) as error:
         _handle_mcp(args, LocalLLMManager(backends={}))
@@ -88,24 +88,24 @@ def test_import_without_mcp_sdk() -> None:
 
 
 async def test_create_server_registers_read_only_tools() -> None:
-    pytest.importorskip("mcp.server.fastmcp", exc_type=ImportError)
+    pytest.importorskip("mcp.server.mcpserver", exc_type=ImportError)
     server = mcp_server.create_server()
 
     tools = {tool.name: tool for tool in await server.list_tools()}
     assert tools.keys() == {"detect_hardware", "fit_model", "list_models", "pick_candidates"}
-    assert all(tool.annotations and tool.annotations.readOnlyHint for tool in tools.values())
-    fit_schema = tools["fit_model"].inputSchema
+    assert all(tool.annotations and tool.annotations.read_only_hint for tool in tools.values())
+    fit_schema = tools["fit_model"].input_schema
     assert fit_schema["required"] == ["model"]
     assert fit_schema["properties"].keys() == {"model", "context_length", "kv_cache"}
     assert fit_schema["properties"]["context_length"]["default"] == 4096
     assert fit_schema["properties"]["kv_cache"]["default"] == "f16"
-    pick_properties = tools["pick_candidates"].inputSchema["properties"]
+    pick_properties = tools["pick_candidates"].input_schema["properties"]
     assert pick_properties.keys() == {"context_length"}
     assert pick_properties["context_length"]["default"] == 4096
 
 
 def test_mcp_command_does_not_hide_unrelated_import_errors(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setitem(sys.modules, "mcp.server.fastmcp", ModuleType("mcp.server.fastmcp"))
+    monkeypatch.setitem(sys.modules, "mcp.server.mcpserver", ModuleType("mcp.server.mcpserver"))
 
     def broken(manager: LocalLLMManager | None = None) -> None:
         raise ImportError("No module named 'ollama'")
