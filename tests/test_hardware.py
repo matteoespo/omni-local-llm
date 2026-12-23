@@ -83,6 +83,12 @@ def test_parse_model_parameter_count() -> None:
     assert parse_model_parameter_count("smollm2:360m") == 0.36
     assert parse_model_parameter_count("mixtral-8x7b") is not None
     assert parse_model_parameter_count("unknown-random-model-xyz") is None
+    # Bare family names use the default tag's size; "qwen3.6" must not fall through to "qwen3".
+    assert parse_model_parameter_count("qwen3.6") == 35.5
+    assert parse_model_parameter_count("qwen3.8") == 27.3
+    assert parse_model_parameter_count("qwen3.5") == 9.0
+    assert parse_model_parameter_count("qwen3") == 8.0
+    assert parse_model_parameter_count("gemma4") == 7.5
 
 
 def test_estimate_model_memory() -> None:
