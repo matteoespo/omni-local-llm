@@ -1,5 +1,6 @@
 # Configuration for actions/labeler
-# Maps file path globs to labels applied automatically on PRs
+# Maps changed files and branch names to labels applied automatically on PRs. The labels decide the
+# release-notes sections (see .github/release.yml). Pull requests from forks aren't labeled automatically.
 
 "python":
   - changed-files:
@@ -29,3 +30,13 @@
           - "pyproject.toml"
           - "uv.lock"
           - "requirements*.txt"
+
+"enhancement":
+  - head-branch: ["^feat/", "^feature/"]
+
+"bug":
+  - head-branch: ["^fix/", "^bug/"]
+
+# Release PRs only bump the version, so they stay out of the release notes.
+"skip-changelog":
+  - head-branch: ["^chore/release"]
