@@ -171,8 +171,11 @@ The live roadmap is in the pinned [Roadmap & feedback](https://github.com/matteo
 - [x] Docker image for the API server ([#32](https://github.com/matteoespo/omni-local-llm/issues/32)) ([docs](https://github.com/matteoespo/omni-local-llm/blob/main/docs/docker.md))
 - [x] `fit` uses the VRAM of all NVIDIA GPUs ([#58](https://github.com/matteoespo/omni-local-llm/pull/58), [#59](https://github.com/matteoespo/omni-local-llm/pull/59))
 - [x] Read-only MCP server, so coding agents can ask what fits and which models you have ([#64](https://github.com/matteoespo/omni-local-llm/issues/64)) ([docs](https://github.com/matteoespo/omni-local-llm/blob/main/docs/mcp.md))
-- [ ] Checks for open-ended tasks in `pick`: run the model's code against your asserts, and an LLM judge
+- [x] `pick --markdown`, to share results as a Markdown table ([#62](https://github.com/matteoespo/omni-local-llm/issues/62)) ([docs](https://github.com/matteoespo/omni-local-llm/blob/main/docs/pick.md))
+- [x] `fit --emit ollama|llama-server`: a ready-to-run Modelfile or `llama-server` command ([#63](https://github.com/matteoespo/omni-local-llm/issues/63)) ([docs](https://github.com/matteoespo/omni-local-llm/blob/main/docs/fit.md))
 - [ ] Compare quants, KV cache types and context sizes on your own tasks (`pick --quants Q4_K_M,Q6_K`)
+- [ ] Checks for open-ended tasks in `pick`: run the model's code against your asserts, and an LLM judge
+- [ ] `pick --repeats N`, with a paired comparison between the top models instead of a fixed tie margin
 - [ ] Compute the MoE expert offload (`--n-cpu-moe`) in `fit` and use it in `pick`
 
 Ideas and bug reports are very welcome: [open an issue](https://github.com/matteoespo/omni-local-llm/issues/new/choose), ask in [Discussions](https://github.com/matteoespo/omni-local-llm/discussions), or pick up a [good first issue](https://github.com/matteoespo/omni-local-llm/labels/good%20first%20issue).
