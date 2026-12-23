@@ -35,6 +35,9 @@ jobs:
             uv sync --frozen --python 3.12
           fi
 
+      - name: Check that uv.lock matches pyproject.toml
+        run: uv lock --check
+
       - name: Run ruff linter
         run: uv run ruff check --output-format=github .
 
