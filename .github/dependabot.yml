@@ -8,6 +8,10 @@ updates:
       interval: "weekly"
       day: "monday"
     open-pull-requests-limit: 10
+    # One weekly PR for minor and patch updates; major versions still get their own PR, since they can break.
+    groups:
+      python-minor-and-patch:
+        update-types: ["minor", "patch"]
     labels:
       - "dependencies"
     commit-message:
@@ -20,6 +24,9 @@ updates:
       interval: "weekly"
       day: "monday"
     open-pull-requests-limit: 5
+    groups:
+      github-actions-minor-and-patch:
+        update-types: ["minor", "patch"]
     labels:
       - "dependencies"
       - "ci/cd"
