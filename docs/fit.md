@@ -71,6 +71,26 @@ n_gpu_layers = -1
 
 For an installed Ollama model, apply the plan with an alias: `n_ctx` and `n_gpu_layers` are passed to Ollama as `num_ctx` and `num_gpu` (see [Backends & config](backends.md#omnillmtoml-named-backends-and-model-aliases)).
 
+To print a ready-to-run runtime configuration directly after the fit table (or in the `"emit"` field with `--json`), pass `--emit ollama` (Modelfile) or `--emit llama-server` (command line):
+
+```bash
+omnillm fit unsloth/Qwen3-8B-GGUF --context 8192 --kv-cache q8_0 --emit ollama
+omnillm fit unsloth/Qwen3-8B-GGUF --context 8192 --kv-cache q8_0 --emit llama-server
+```
+
+```
+# --emit ollama
+FROM hf.co/unsloth/Qwen3-8B-GGUF:Q4_K_M
+PARAMETER num_ctx 8192
+PARAMETER num_gpu 30
+# Note: Ollama sets the KV cache type server-wide (OLLAMA_KV_CACHE_TYPE=q8_0, with OLLAMA_FLASH_ATTENTION=1), not per model.
+
+# --emit llama-server
+llama-server -hf unsloth/Qwen3-8B-GGUF:Q4_K_M -c 8192 -ngl 30 -fa on -ctk q8_0 -ctv q8_0
+```
+
+When the model fits entirely on the GPU, `num_gpu` is omitted for Ollama and `-ngl all` is emitted for `llama-server`. For a local `.gguf` file or with `--pull`, the file's absolute path is used instead of the Hugging Face reference. For an installed Ollama model, `--emit ollama` uses the model's name in `FROM`; `--emit llama-server` needs a GGUF repo or file. Safetensors repos have no GGUF to run, so `--emit` reports an error for them.
+
 Run `omnillm fit` without arguments for a compatibility matrix of popular models on your machine (the list lives in [`omnillm/core/catalog.py`](../omnillm/core/catalog.py); [`pick --suggest`](pick.md#suggesting-models-to-download) uses it too). Set `HF_TOKEN` for gated repos and `HF_ENDPOINT` for a mirror.
 
 ## Accuracy

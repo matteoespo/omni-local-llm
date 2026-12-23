@@ -5,10 +5,11 @@
 """
 
 import re
+import shlex
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from omnillm.core.errors import BackendUnavailableError, InvalidRequestError
 from omnillm.core.hardware import FitRecommendation, HardwareProfile, QuantFitResult, recommend_model_fit
@@ -248,3 +249,94 @@ def save_alias(recommendation: FitRecommendation, result: QuantFitResult, name: 
     if recommendation.source != "huggingface-gguf" or not result.files:
         raise InvalidRequestError("--save-alias needs a Hugging Face GGUF repo (e.g. 'unsloth/Qwen3-8B-GGUF').")
     return append_alias(config_path, alias_snippet(recommendation, result, name), name)
+
+
+EmitRuntime = Literal["ollama", "llama-server"]
+
+
+def _shell_arg(value: str) -> str:
+    if not value or any(ch.isspace() or ch in "\"'$`|&;<>()" for ch in value):
+        return shlex.quote(value)
+    return value
+
+
+def _emit_local_path(
+    recommendation: FitRecommendation,
+    result: QuantFitResult,
+    model_path: str | Path | None,
+) -> str | None:
+    """Absolute path of the GGUF file to run, if there is one.
+
+    Absolute because `ollama create` resolves a relative FROM against the Modelfile's directory, not the shell's.
+    """
+    if model_path is not None:
+        return str(Path(model_path).absolute())
+    if recommendation.source == "gguf-file":
+        return str(Path(result.files[0] if result.files else recommendation.model_name).absolute())
+    return None
+
+
+def _emit_unsupported(runtime: str, recommendation: FitRecommendation) -> InvalidRequestError:
+    if recommendation.source == "ollama":
+        return InvalidRequestError(
+            f"--emit {runtime} needs a Hugging Face GGUF repo or a .gguf file. "
+            "For an installed Ollama model, use --emit ollama."
+        )
+    return InvalidRequestError(
+        f"--emit {runtime} needs a Hugging Face GGUF repo (e.g. 'unsloth/Qwen3-8B-GGUF'), a .gguf file, "
+        f"or an installed Ollama model; '{recommendation.model_name}' is none of these."
+    )
+
+
+def emit_fit_config(
+    recommendation: FitRecommendation,
+    result: QuantFitResult,
+    runtime: str,
+    *,
+    model_path: str | Path | None = None,
+) -> str:
+    """Render a ready-to-run Ollama Modelfile or llama-server command line for `result`."""
+    local_path = _emit_local_path(recommendation, result, model_path)
+    hf_gguf = recommendation.source == "huggingface-gguf" and recommendation.repo
+    kv = recommendation.kv_cache_type.lower()
+
+    if runtime == "ollama":
+        if local_path is not None:
+            source = local_path
+        elif hf_gguf:
+            source = f"hf.co/{recommendation.repo}:{result.quant}"
+        elif recommendation.source == "ollama":
+            source = recommendation.model_name.removeprefix("ollama/")
+        else:
+            raise _emit_unsupported(runtime, recommendation)
+        lines = [
+            f"FROM {source}",
+            f"PARAMETER num_ctx {recommendation.context_length}",
+        ]
+        # Omit num_gpu when the whole model fits on the GPU (n_gpu_layers == -1).
+        if result.n_gpu_layers is not None and result.n_gpu_layers >= 0:
+            lines.append(f"PARAMETER num_gpu {result.n_gpu_layers}")
+        if kv != "f16":
+            lines.append(
+                f"# Note: Ollama sets the KV cache type server-wide (OLLAMA_KV_CACHE_TYPE={kv}, "
+                "with OLLAMA_FLASH_ATTENTION=1), not per model."
+            )
+        return "\n".join(lines)
+
+    if runtime == "llama-server":
+        parts = ["llama-server"]
+        if local_path is not None:
+            parts.extend(["-m", _shell_arg(local_path)])
+        elif hf_gguf:
+            parts.extend(["-hf", f"{recommendation.repo}:{result.quant}"])
+        else:
+            raise _emit_unsupported(runtime, recommendation)
+        parts.extend(["-c", str(recommendation.context_length)])
+        if result.n_gpu_layers is not None:
+            ngl = "all" if result.n_gpu_layers == -1 else str(result.n_gpu_layers)
+            parts.extend(["-ngl", ngl])
+        if kv != "f16":
+            parts.extend(["-fa", "on", "-ctk", kv, "-ctv", kv])
+        return " ".join(parts)
+
+    raise InvalidRequestError(f"Unknown emit target '{runtime}'. Choose 'ollama' or 'llama-server'.")
